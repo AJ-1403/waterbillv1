@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ข้อมูลกรรมการและพนักงาน - Admin ประปาหมู่บ้าน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+    <div class="p-5 border-b border-slate-800">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
+      <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
+    </div>
+    <nav class="flex-1 p-3 space-y-1">
+      <a href="dashboard.html" class="sidebar-link ">📊 หน้าหลัก (Dashboard)</a>
+<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รอชำระ / ชำระแล้ว</a>
+<a href="history.html" class="sidebar-link ">🕒 ประวัติการชำระเงิน</a>
+<a href="residents.html" class="sidebar-link ">🏠 ข้อมูลลูกบ้าน</a>
+<a href="staff.html" class="sidebar-link active">👔 ข้อมูลกรรมการ / พนักงาน</a>
+<a href="settings.html" class="sidebar-link ">⚙️ ธนาคาร / หมู่บ้าน / เรทค่าน้ำ</a>
+    </nav>
+    <div class="p-4 border-t border-slate-800">
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-6 overflow-y-auto">
+    
+<div class="flex justify-between items-center mb-6">
+  <h1 class="text-2xl font-bold">ข้อมูลกรรมการ / พนักงานออกบิล</h1>
+  <button onclick="openStaffModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ เพิ่มกรรมการ / พนักงาน</button>
+</div>
+<div class="bg-white rounded-xl shadow-sm overflow-x-auto">
+  <table class="w-full text-left border-collapse text-sm">
+    <thead>
+      <tr class="bg-slate-100 border-b">
+        <th class="p-3">No.</th>
+        <th class="p-3">Username</th>
+        <th class="p-3">Password</th>
+        <th class="p-3">ชื่อ-นามสกุล</th>
+        <th class="p-3">ตำแหน่ง / สิทธิ์</th>
+        <th class="p-3">จัดการ</th>
+      </tr>
+    </thead>
+    <tbody id="staff-body"></tbody>
+  </table>
+</div>
+
+<div id="staff-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-40">
+  <div class="bg-white rounded-xl p-6 w-full max-w-md text-sm">
+    <h3 class="text-lg font-bold mb-4">เพิ่ม / แก้ไขข้อมูลกรรมการและพนักงาน</h3>
+    <form id="staff-form" class="space-y-3">
+      <input type="hidden" id="s-id">
+      <div><label>Username (ชื่อผู้ใช้สำหรับล็อกอิน)</label><input type="text" id="s-user" required class="w-full border rounded p-2"></div>
+      <div><label>Password</label><input type="text" id="s-pass" required class="w-full border rounded p-2"></div>
+      <div><label>ชื่อ-นามสกุล</label><input type="text" id="s-name" required class="w-full border rounded p-2"></div>
+      <div><label>ตำแหน่ง (เช่น พนักงานจดมิเตอร์, เหรัญญิก)</label><input type="text" id="s-pos" required class="w-full border rounded p-2"></div>
+      <div>
+        <label>สิทธิ์การเข้าใช้งานระบบ</label>
+        <select id="s-role" class="w-full border rounded p-2">
+          <option value="staff">พนักงานออกบิล (Staff)</option>
+          <option value="admin">ผู้ดูแลระบบ (Admin)</option>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeStaffModal()" class="px-4 py-2 border rounded">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script>
+    const currentUser = requireAuth(['admin']);
+    if (currentUser) {
+      document.getElementById('admin-profile').innerText = currentUser.full_name + ' (ผู้ดูแลระบบ)';
+    }
+  </script>
+  
+<script>
+  let staffList = [];
+  async function loadStaff() {
+    const res = await apiCall('getAllData');
+    if (res && res.status === 'success') {
+      staffList = (res.users || []).filter(u => u.role === 'staff' || u.role === 'admin');
+      document.getElementById('staff-body').innerHTML = staffList.map((s, i) => `
+        <tr class="border-b hover:bg-slate-50">
+          <td class="p-3">${i + 1}</td>
+          <td class="p-3 font-bold text-indigo-700">${s.username}</td>
+          <td class="p-3 font-mono">${s.password || '****'}</td>
+          <td class="p-3">${s.full_name}</td>
+          <td class="p-3">${s.position || s.role.toUpperCase()} (${s.role})</td>
+          <td class="p-3 space-x-1">
+            <button onclick="editStaff('${s.user_id}')" class="bg-amber-500 text-white px-2.5 py-1 rounded text-xs">แก้ไข</button>
+            <button onclick="delStaff('${s.user_id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs">ลบ</button>
+          </td>
+        </tr>`).join('');
+    }
+  }
+  function openStaffModal() {
+    document.getElementById('staff-form').reset();
+    document.getElementById('s-id').value = '';
+    document.getElementById('staff-modal').classList.replace('hidden', 'flex');
+  }
+  function closeStaffModal() { document.getElementById('staff-modal').classList.replace('flex', 'hidden'); }
+  function editStaff(id) {
+    const s = staffList.find(x => x.user_id === id);
+    openStaffModal();
+    document.getElementById('s-id').value = s.user_id;
+    document.getElementById('s-user').value = s.username;
+    document.getElementById('s-pass').value = s.password || '';
+    document.getElementById('s-name').value = s.full_name;
+    document.getElementById('s-pos').value = s.position || '';
+    document.getElementById('s-role').value = s.role;
+  }
+  document.getElementById('staff-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await apiCall('saveUser', { data: {
+      user_id: document.getElementById('s-id').value,
+      role: document.getElementById('s-role').value,
+      username: document.getElementById('s-user').value.trim(),
+      password: document.getElementById('s-pass').value.trim(),
+      full_name: document.getElementById('s-name').value.trim(),
+      position: document.getElementById('s-pos').value.trim(),
+      house_no: '-'
+    }});
+    closeStaffModal();
+    loadStaff();
+  });
+  async function delStaff(id) {
+    if (confirm('ยืนยันการลบข้อมูลนี้?')) {
+      await apiCall('deleteUser', { id });
+      loadStaff();
+    }
+  }
+  loadStaff();
+</script>
+
+</body>
+</html>

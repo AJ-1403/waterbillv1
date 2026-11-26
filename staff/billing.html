@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ออกบิลค่าน้ำ - พนักงานออกบิล</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+  <aside class="w-full md:w-64 bg-blue-950 text-blue-100 flex flex-col shrink-0">
+    <div class="p-5 border-b border-blue-900">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบพนักงานออกบิล</h2>
+      <p id="staff-profile" class="text-xs text-blue-300 mt-1"></p>
+    </div>
+    <nav class="flex-1 p-3 space-y-1">
+      <a href="billing.html" class="sidebar-link active">📝 ออกบิลค่าน้ำ (หน้าหลัก)</a>
+<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รอชำระ / ตรวจสลิป</a>
+<a href="dashboard.html" class="sidebar-link ">📊 สรุปยอด (Dashboard)</a>
+<a href="info.html" class="sidebar-link ">ℹ️ ข้อมูลลูกบ้าน / เรท / ธนาคาร</a>
+    </nav>
+    <div class="p-4 border-t border-blue-900">
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-6 overflow-y-auto">
+    
+<h1 class="text-2xl font-bold mb-6">ออกบิลค่าน้ำประปา (จดมิเตอร์)</h1>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <!-- Left: Select House & Form -->
+  <div class="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm space-y-4 text-sm">
+    <h3 class="font-bold text-base border-b pb-2">1. ค้นหาและเลือกบ้านเลขที่</h3>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">ค้นหาบ้านเลขที่ หรือ ชื่อลูกบ้าน</label>
+      <input type="text" id="house-search" oninput="filterHouses()" placeholder="พิมพ์บ้านเลขที่..." class="w-full border rounded-lg p-2 mb-2">
+      <select id="house-select" onchange="selectHouse()" size="5" class="w-full border rounded-lg p-2 bg-slate-50"></select>
+    </div>
+
+    <form id="issue-bill-form" class="space-y-3 pt-2 border-t">
+      <h3 class="font-bold text-base">2. รายละเอียดการออกบิล</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">บ้านเลขที่</label>
+          <input type="text" id="f-house" readonly required class="w-full border rounded p-2 bg-slate-100 font-bold">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">เจ้าของบ้าน</label>
+          <input type="text" id="f-name" readonly class="w-full border rounded p-2 bg-slate-100">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">รอบบิล (เดือน)</label>
+          <select id="f-month" class="w-full border rounded p-2">
+            <option value="01">มกราคม (01)</option>
+            <option value="02">กุมภาพันธ์ (02)</option>
+            <option value="03">มีนาคม (03)</option>
+            <option value="04">เมษายน (04)</option>
+            <option value="05">พฤษภาคม (05)</option>
+            <option value="06">มิถุนายน (06)</option>
+            <option value="07">กรกฎาคม (07)</option>
+            <option value="08">สิงหาคม (08)</option>
+            <option value="09">กันยายน (09)</option>
+            <option value="10">ตุลาคม (10)</option>
+            <option value="11">พฤศจิกายน (11)</option>
+            <option value="12">ธันวาคม (12)</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">ปี (พ.ศ./ค.ศ.)</label>
+          <input type="number" id="f-year" value="2569" required class="w-full border rounded p-2">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">มิเตอร์ครั้งก่อน</label>
+          <input type="number" id="f-prev" readonly class="w-full border rounded p-2 bg-slate-100">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">มิเตอร์ครั้งนี้ *</label>
+          <input type="number" id="f-curr" oninput="calculateBill()" required class="w-full border-2 border-blue-400 rounded p-2 font-bold">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">หน่วยที่ใช้</label>
+          <input type="number" id="f-units" readonly class="w-full border rounded p-2 bg-blue-50 font-bold text-blue-700">
+        </div>
+      </div>
+
+      <div class="bg-slate-50 p-3 rounded-lg border space-y-1.5 text-xs">
+        <div class="flex justify-between"><span>ราคา / หน่วย:</span><span><b id="lbl-rate">0</b> บาท</span></div>
+        <div class="flex justify-between"><span>รวมค่าน้ำ (หน่วย × ราคา):</span><span><b id="lbl-water">0.00</b> บาท</span></div>
+        <div class="flex justify-between"><span>ค่าบริการรายเดือน + มิเตอร์:</span><span><b id="lbl-service">0.00</b> บาท</span></div>
+        <div class="flex justify-between"><span>ภาษีมูลค่าเพิ่ม VAT (<span id="lbl-vat-pct">0</span>%):</span><span><b id="lbl-vat">0.00</b> บาท</span></div>
+        <div class="flex justify-between text-base font-bold text-blue-700 border-t pt-1.5">
+          <span>รวมทั้งสิ้น:</span><span><span id="lbl-total">0.00</span> บาท</span>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-semibold">บันทึกและส่งบิล</button>
+        <button type="button" onclick="resetForm()" class="px-4 py-2.5 border rounded-lg hover:bg-slate-100">ยกเลิก</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Right: Recently Issued Bills -->
+  <div class="lg:col-span-7 bg-white p-6 rounded-xl shadow-sm overflow-x-auto">
+    <h3 class="font-bold text-base mb-4">รายการบิลที่จดล่าสุด</h3>
+    <table class="w-full text-left border-collapse text-sm">
+      <thead>
+        <tr class="bg-slate-100 border-b">
+          <th class="p-2.5">รอบบิล</th>
+          <th class="p-2.5">บ้านเลขที่</th>
+          <th class="p-2.5">มิเตอร์</th>
+          <th class="p-2.5">หน่วย</th>
+          <th class="p-2.5">รวมเงิน</th>
+          <th class="p-2.5">สถานะ</th>
+        </tr>
+      </thead>
+      <tbody id="recent-bills-body"></tbody>
+    </table>
+  </div>
+</div>
+
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script>
+    const currentUser = requireAuth(['staff', 'admin']);
+    if (currentUser) {
+      document.getElementById('staff-profile').innerText = currentUser.full_name;
+    }
+  </script>
+  
+<script>
+  let residents = [];
+  let rates = {};
+  let bills = [];
+  let selectedUser = null;
+
+  async function initBilling() {
+    const res = await apiCall('getAllData');
+    if (!res || res.status !== 'success') return;
+    residents = (res.users || []).filter(u => u.role === 'resident');
+    rates = res.rates || {};
+    bills = res.bills || [];
+
+    document.getElementById('lbl-rate').innerText = rates.price_per_unit || 0;
+    const svc = parseFloat(rates.service_fee || 0) + parseFloat(rates.meter_fee || 0);
+    document.getElementById('lbl-service').innerText = svc.toFixed(2);
+    document.getElementById('lbl-vat-pct').innerText = rates.vat_percent || 0;
+
+    filterHouses();
+    renderRecentBills();
+  }
+
+  function filterHouses() {
+    const kw = document.getElementById('house-search').value.toLowerCase();
+    const list = residents.filter(r =>
+      String(r.house_no).toLowerCase().includes(kw) || String(r.full_name).toLowerCase().includes(kw)
+    );
+    document.getElementById('house-select').innerHTML = list.map(r =>
+      `<option value="${r.user_id}">${r.house_no} - ${r.full_name} (มิเตอร์เดิม: ${r.last_meter || 0})</option>`
+    ).join('');
+  }
+
+  function selectHouse() {
+    const uid = document.getElementById('house-select').value;
+    selectedUser = residents.find(r => r.user_id === uid);
+    if (!selectedUser) return;
+    document.getElementById('f-house').value = selectedUser.house_no;
+    document.getElementById('f-name').value = selectedUser.full_name;
+    document.getElementById('f-prev').value = selectedUser.last_meter || 0;
+    document.getElementById('f-curr').value = '';
+    calculateBill();
+  }
+
+  function calculateBill() {
+    const prev = parseFloat(document.getElementById('f-prev').value || 0);
+    const curr = parseFloat(document.getElementById('f-curr').value || 0);
+    const units = Math.max(0, curr - prev);
+    document.getElementById('f-units').value = units;
+
+    const rate = parseFloat(rates.price_per_unit || 0);
+    const svc = parseFloat(rates.service_fee || 0) + parseFloat(rates.meter_fee || 0);
+    const vatPct = parseFloat(rates.vat_percent || 0);
+
+    const waterCost = units * rate;
+    const subTotal = waterCost + svc;
+    const vat = subTotal * (vatPct / 100);
+    const total = subTotal + vat;
+
+    document.getElementById('lbl-water').innerText = waterCost.toFixed(2);
+    document.getElementById('lbl-vat').innerText = vat.toFixed(2);
+    document.getElementById('lbl-total').innerText = total.toFixed(2);
+    return { units, waterCost, vat, total };
+  }
+
+  function resetForm() {
+    document.getElementById('issue-bill-form').reset();
+    selectedUser = null;
+    calculateBill();
+  }
+
+  document.getElementById('issue-bill-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selectedUser) return alert('กรุณาเลือกบ้านเลขที่ก่อน');
+    const prev = parseFloat(document.getElementById('f-prev').value || 0);
+    const curr = parseFloat(document.getElementById('f-curr').value || 0);
+    if (curr < prev) return alert('เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน');
+
+    const calc = calculateBill();
+    const billingMonth = document.getElementById('f-month').value + '/' + document.getElementById('f-year').value;
+
+    await apiCall('saveBill', { data: {
+      billing_month: billingMonth,
+      house_no: selectedUser.house_no,
+      user_id: selectedUser.user_id,
+      full_name: selectedUser.full_name,
+      prev_meter: prev,
+      curr_meter: curr,
+      units: calc.units,
+      water_cost: calc.waterCost.toFixed(2),
+      service_fee: rates.service_fee || 0,
+      meter_fee: rates.meter_fee || 0,
+      vat: calc.vat.toFixed(2),
+      total_amount: calc.total.toFixed(2),
+      status: 'รอชำระเงิน',
+      created_by: currentUser.full_name
+    }});
+    alert('บันทึกและส่งบิลไปยังบ้านเลขที่ ' + selectedUser.house_no + ' เรียบร้อย');
+    resetForm();
+    initBilling();
+  });
+
+  function renderRecentBills() {
+    const latest = [...bills].reverse().slice(0, 15);
+    document.getElementById('recent-bills-body').innerHTML = latest.map(b => `
+      <tr class="border-b">
+        <td class="p-2.5">${b.billing_month}</td>
+        <td class="p-2.5 font-semibold">${b.house_no}</td>
+        <td class="p-2.5 text-xs">${b.prev_meter} → ${b.curr_meter}</td>
+        <td class="p-2.5">${b.units}</td>
+        <td class="p-2.5 font-bold">${formatCurrency(b.total_amount)}</td>
+        <td class="p-2.5 text-xs">${b.status}</td>
+      </tr>`).join('');
+  }
+
+  initBilling();
+</script>
+
+</body>
+</html>

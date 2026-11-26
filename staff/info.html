@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ข้อมูลทั่วไป - พนักงานออกบิล</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+  <aside class="w-full md:w-64 bg-blue-950 text-blue-100 flex flex-col shrink-0">
+    <div class="p-5 border-b border-blue-900">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบพนักงานออกบิล</h2>
+      <p id="staff-profile" class="text-xs text-blue-300 mt-1"></p>
+    </div>
+    <nav class="flex-1 p-3 space-y-1">
+      <a href="billing.html" class="sidebar-link ">📝 ออกบิลค่าน้ำ (หน้าหลัก)</a>
+<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รอชำระ / ตรวจสลิป</a>
+<a href="dashboard.html" class="sidebar-link ">📊 สรุปยอด (Dashboard)</a>
+<a href="info.html" class="sidebar-link active">ℹ️ ข้อมูลลูกบ้าน / เรท / ธนาคาร</a>
+    </nav>
+    <div class="p-4 border-t border-blue-900">
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-6 overflow-y-auto">
+    
+<h1 class="text-2xl font-bold mb-6">ข้อมูลลูกบ้าน / เรทค่าน้ำ / ธนาคาร / หมู่บ้าน</h1>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6 text-sm">
+  <div class="bg-white p-5 rounded-xl shadow-sm" id="info-village"></div>
+  <div class="bg-white p-5 rounded-xl shadow-sm" id="info-bank"></div>
+  <div class="bg-white p-5 rounded-xl shadow-sm" id="info-rates"></div>
+</div>
+<div class="bg-white p-5 rounded-xl shadow-sm overflow-x-auto text-sm">
+  <h3 class="font-bold mb-3">รายชื่อลูกบ้านทั้งหมด</h3>
+  <table class="w-full text-left border-collapse">
+    <thead>
+      <tr class="bg-slate-100 border-b">
+        <th class="p-2.5">No.</th>
+        <th class="p-2.5">บ้านเลขที่</th>
+        <th class="p-2.5">ชื่อ-นามสกุล</th>
+        <th class="p-2.5">มิเตอร์ล่าสุด</th>
+        <th class="p-2.5">เบอร์โทร</th>
+      </tr>
+    </thead>
+    <tbody id="info-res-body"></tbody>
+  </table>
+</div>
+
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script>
+    const currentUser = requireAuth(['staff', 'admin']);
+    if (currentUser) {
+      document.getElementById('staff-profile').innerText = currentUser.full_name;
+    }
+  </script>
+  
+<script>
+  async function loadStaffInfo() {
+    const res = await apiCall('getAllData');
+    if (!res || res.status !== 'success') return;
+    const v = res.village || {}, b = res.bank || {}, r = res.rates || {};
+    document.getElementById('info-village').innerHTML = `
+      <h3 class="font-bold border-b pb-2 mb-2">ข้อมูลหมู่บ้าน</h3>
+      <p><b>ชื่อหมู่บ้าน:</b> ${v.village_name || '-'}</p>
+      <p><b>โทร:</b> ${v.phone || '-'}</p>
+      <p><b>ที่อยู่:</b> ${v.address || '-'}</p>`;
+    document.getElementById('info-bank').innerHTML = `
+      <h3 class="font-bold border-b pb-2 mb-2">ข้อมูลธนาคาร</h3>
+      <p><b>ธนาคาร:</b> ${b.bank_name || '-'}</p>
+      <p><b>ชื่อบัญชี:</b> ${b.account_name || '-'}</p>
+      <p><b>เลขบัญชี:</b> ${b.account_no || '-'}</p>`;
+    document.getElementById('info-rates').innerHTML = `
+      <h3 class="font-bold border-b pb-2 mb-2">เรทค่าน้ำ-ค่าบริการ</h3>
+      <p><b>ค่าน้ำ/หน่วย:</b> ${r.price_per_unit || 0} บาท</p>
+      <p><b>ค่าบริการ:</b> ${r.service_fee || 0} บาท</p>
+      <p><b>VAT:</b> ${r.vat_percent || 0}%</p>`;
+
+    const residents = (res.users || []).filter(u => u.role === 'resident');
+    document.getElementById('info-res-body').innerHTML = residents.map((u, i) => `
+      <tr class="border-b">
+        <td class="p-2.5">${i + 1}</td>
+        <td class="p-2.5 font-bold">${u.house_no}</td>
+        <td class="p-2.5">${u.full_name}</td>
+        <td class="p-2.5">${u.last_meter || 0}</td>
+        <td class="p-2.5">${u.phone || '-'}</td>
+      </tr>`).join('');
+  }
+  loadStaffInfo();
+</script>
+
+</body>
+</html>

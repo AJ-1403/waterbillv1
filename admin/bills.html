@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>จัดการบิลทั้งหมด - Admin ประปาหมู่บ้าน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+    <div class="p-5 border-b border-slate-800">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
+      <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
+    </div>
+    <nav class="flex-1 p-3 space-y-1">
+      <a href="dashboard.html" class="sidebar-link ">📊 หน้าหลัก (Dashboard)</a>
+<a href="bills.html" class="sidebar-link active">🧾 บิลทั้งหมด / รอชำระ / ชำระแล้ว</a>
+<a href="history.html" class="sidebar-link ">🕒 ประวัติการชำระเงิน</a>
+<a href="residents.html" class="sidebar-link ">🏠 ข้อมูลลูกบ้าน</a>
+<a href="staff.html" class="sidebar-link ">👔 ข้อมูลกรรมการ / พนักงาน</a>
+<a href="settings.html" class="sidebar-link ">⚙️ ธนาคาร / หมู่บ้าน / เรทค่าน้ำ</a>
+    </nav>
+    <div class="p-4 border-t border-slate-800">
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-6 overflow-y-auto">
+    
+<div class="flex flex-wrap justify-between items-center mb-6 gap-4">
+  <h1 class="text-2xl font-bold">จัดการบิลค่าน้ำ (ทั้งหมด / รอชำระเงิน / ชำระเงินแล้ว)</h1>
+  <div class="flex gap-2">
+    <button onclick="setTab('ALL')" id="tab-ALL" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium">บิลทั้งหมด</button>
+    <button onclick="setTab('UNPAID')" id="tab-UNPAID" class="px-4 py-2 rounded-lg bg-white border text-sm font-medium">รายการรอชำระเงิน</button>
+    <button onclick="setTab('PAID')" id="tab-PAID" class="px-4 py-2 rounded-lg bg-white border text-sm font-medium">รายการชำระเงินแล้ว</button>
+  </div>
+</div>
+
+<div class="bg-white rounded-xl shadow-sm overflow-x-auto">
+  <table class="w-full text-left border-collapse text-sm">
+    <thead>
+      <tr class="bg-slate-100 border-b">
+        <th class="p-3">เลขบิล</th>
+        <th class="p-3">บ้านเลขที่</th>
+        <th class="p-3">เจ้าของบ้าน</th>
+        <th class="p-3">รอบบิล</th>
+        <th class="p-3">หน่วยที่ใช้</th>
+        <th class="p-3">ยอดรวม (บาท)</th>
+        <th class="p-3">สถานะ</th>
+        <th class="p-3">จัดการ (Admin แก้ไขได้)</th>
+      </tr>
+    </thead>
+    <tbody id="bills-body"></tbody>
+  </table>
+</div>
+
+<!-- Modal Edit Bill -->
+<div id="edit-bill-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-40">
+  <div class="bg-white rounded-xl p-6 w-full max-w-md text-sm">
+    <h3 class="text-lg font-bold mb-4">แก้ไขข้อมูลบิล / สถานะการชำระเงิน</h3>
+    <form id="edit-bill-form" class="space-y-3">
+      <input type="hidden" id="eb-id">
+      <div><label>รอบบิล</label><input type="text" id="eb-month" class="w-full border rounded p-2"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label>มิเตอร์ครั้งก่อน</label><input type="number" id="eb-prev" class="w-full border rounded p-2"></div>
+        <div><label>มิเตอร์ครั้งนี้</label><input type="number" id="eb-curr" class="w-full border rounded p-2"></div>
+      </div>
+      <div><label>ยอดรวม (บาท)</label><input type="number" step="0.01" id="eb-total" class="w-full border rounded p-2"></div>
+      <div>
+        <label>สถานะบิล</label>
+        <select id="eb-status" class="w-full border rounded p-2">
+          <option value="รอชำระเงิน">รอชำระเงิน</option>
+          <option value="รอตรวจสอบ">รอตรวจสอบ</option>
+          <option value="ชำระแล้ว">ชำระแล้ว</option>
+        </select>
+      </div>
+      <div>
+        <label>ช่องทางชำระเงิน</label>
+        <select id="eb-method" class="w-full border rounded p-2">
+          <option value="">- ยังไม่ระบุ -</option>
+          <option value="เงินสด">เงินสด</option>
+          <option value="โอนเงิน">โอนเงิน</option>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeEditModal()" class="px-4 py-2 border rounded">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded">บันทึกการแก้ไข</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script>
+    const currentUser = requireAuth(['admin']);
+    if (currentUser) {
+      document.getElementById('admin-profile').innerText = currentUser.full_name + ' (ผู้ดูแลระบบ)';
+    }
+  </script>
+  
+<script>
+  let allBills = [];
+  let currentTab = 'ALL';
+
+  async function loadBills() {
+    const res = await apiCall('getAllData');
+    if (res && res.status === 'success') {
+      allBills = res.bills || [];
+      renderTable();
+    }
+  }
+
+  function setTab(tab) {
+    currentTab = tab;
+    ['ALL', 'UNPAID', 'PAID'].forEach(t => {
+      const btn = document.getElementById('tab-' + t);
+      btn.className = t === tab
+        ? 'px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium'
+        : 'px-4 py-2 rounded-lg bg-white border text-sm font-medium';
+    });
+    renderTable();
+  }
+
+  function renderTable() {
+    let filtered = allBills;
+    if (currentTab === 'UNPAID') filtered = allBills.filter(b => b.status !== 'ชำระแล้ว');
+    if (currentTab === 'PAID') filtered = allBills.filter(b => b.status === 'ชำระแล้ว');
+
+    document.getElementById('bills-body').innerHTML = filtered.map(b => {
+      const badge = b.status === 'ชำระแล้ว' ? 'bg-emerald-100 text-emerald-700' :
+                    b.status === 'รอตรวจสอบ' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700';
+      return `
+        <tr class="border-b hover:bg-slate-50">
+          <td class="p-3 font-mono text-xs">${b.bill_id}</td>
+          <td class="p-3 font-semibold">${b.house_no}</td>
+          <td class="p-3">${b.full_name}</td>
+          <td class="p-3">${b.billing_month}</td>
+          <td class="p-3">${b.units}</td>
+          <td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td>
+          <td class="p-3"><span class="px-2 py-1 rounded-full text-xs ${badge}">${b.status}</span></td>
+          <td class="p-3 space-x-1">
+            <button onclick="openEditModal('${b.bill_id}')" class="bg-amber-500 text-white px-2.5 py-1 rounded text-xs">แก้ไข</button>
+            <button onclick="removeBill('${b.bill_id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs">ลบ</button>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  function openEditModal(id) {
+    const b = allBills.find(x => x.bill_id === id);
+    document.getElementById('eb-id').value = b.bill_id;
+    document.getElementById('eb-month').value = b.billing_month;
+    document.getElementById('eb-prev').value = b.prev_meter;
+    document.getElementById('eb-curr').value = b.curr_meter;
+    document.getElementById('eb-total').value = b.total_amount;
+    document.getElementById('eb-status').value = b.status;
+    document.getElementById('eb-method').value = b.payment_method || '';
+    document.getElementById('edit-bill-modal').classList.replace('hidden', 'flex');
+  }
+
+  function closeEditModal() {
+    document.getElementById('edit-bill-modal').classList.replace('flex', 'hidden');
+  }
+
+  document.getElementById('edit-bill-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prev = parseFloat(document.getElementById('eb-prev').value || 0);
+    const curr = parseFloat(document.getElementById('eb-curr').value || 0);
+    const data = {
+      bill_id: document.getElementById('eb-id').value,
+      billing_month: document.getElementById('eb-month').value,
+      prev_meter: prev,
+      curr_meter: curr,
+      units: Math.max(0, curr - prev),
+      total_amount: document.getElementById('eb-total').value,
+      status: document.getElementById('eb-status').value,
+      payment_method: document.getElementById('eb-method').value
+    };
+    await apiCall('saveBill', { data });
+    closeEditModal();
+    loadBills();
+  });
+
+  async function removeBill(id) {
+    if (confirm('ต้องการลบบิลนี้ใช่หรือไม่?')) {
+      await apiCall('deleteBill', { id });
+      loadBills();
+    }
+  }
+  loadBills();
+</script>
+
+</body>
+</html>
