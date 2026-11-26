@@ -15,8 +15,8 @@
       <p id="staff-profile" class="text-xs text-blue-300 mt-1"></p>
     </div>
     <nav class="flex-1 p-3 space-y-1">
-      <a href="billing.html" class="sidebar-link active">📝 ออกบิลค่าน้ำ (หน้าหลัก)</a>
-<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รอชำระ / ตรวจสลิป</a>
+      <a href="billing.html" class="sidebar-link active">📝 ออกบิล + สแกนมิเตอร์</a>
+<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รับเงินสด / ตรวจสลิป</a>
 <a href="dashboard.html" class="sidebar-link ">📊 สรุปยอด (Dashboard)</a>
 <a href="info.html" class="sidebar-link ">ℹ️ ข้อมูลลูกบ้าน / เรท / ธนาคาร</a>
     </nav>
@@ -27,7 +27,10 @@
 
   <main class="flex-1 p-6 overflow-y-auto">
     
-<h1 class="text-2xl font-bold mb-6">ออกบิลค่าน้ำประปา (จดมิเตอร์)</h1>
+<div class="flex flex-wrap justify-between items-center mb-6 gap-2">
+  <h1 class="text-2xl font-bold">ออกบิลค่าน้ำประปา (จดมิเตอร์ / สแกนภาพมิเตอร์)</h1>
+  <span id="ocr-badge" class="text-xs px-3 py-1 rounded-full bg-blue-100 text-blue-700">📷 รองรับถ่ายภาพอ่านเลขมิเตอร์อัตโนมัติ</span>
+</div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
   <!-- Left: Select House & Form -->
@@ -36,11 +39,11 @@
     <div>
       <label class="block text-xs text-slate-500 mb-1">ค้นหาบ้านเลขที่ หรือ ชื่อลูกบ้าน</label>
       <input type="text" id="house-search" oninput="filterHouses()" placeholder="พิมพ์บ้านเลขที่..." class="w-full border rounded-lg p-2 mb-2">
-      <select id="house-select" onchange="selectHouse()" size="5" class="w-full border rounded-lg p-2 bg-slate-50"></select>
+      <select id="house-select" onchange="selectHouse()" size="4" class="w-full border rounded-lg p-2 bg-slate-50"></select>
     </div>
 
     <form id="issue-bill-form" class="space-y-3 pt-2 border-t">
-      <h3 class="font-bold text-base">2. รายละเอียดการออกบิล</h3>
+      <h3 class="font-bold text-base">2. จดมิเตอร์และคำนวณค่าน้ำ</h3>
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-xs text-slate-500">บ้านเลขที่</label>
@@ -66,13 +69,28 @@
             <option value="08">สิงหาคม (08)</option>
             <option value="09">กันยายน (09)</option>
             <option value="10">ตุลาคม (10)</option>
-            <option value="11">พฤศจิกายน (11)</option>
+            <option value="11" selected>พฤศจิกายน (11)</option>
             <option value="12">ธันวาคม (12)</option>
           </select>
         </div>
         <div>
           <label class="text-xs text-slate-500">ปี (พ.ศ./ค.ศ.)</label>
           <input type="number" id="f-year" value="2569" required class="w-full border rounded p-2">
+        </div>
+      </div>
+
+      <!-- OCR Camera Capture Box -->
+      <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-indigo-900">📷 ถ่ายภาพหน้าปัดมิเตอร์ (อ่านตัวเลขอัตโนมัติ)</span>
+          <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded-lg font-medium shadow-sm">
+            ถ่ายภาพ / เลือกรูป
+            <input type="file" id="meter-camera-input" accept="image/*" capture="environment" class="hidden" onchange="scanMeterImage(event)">
+          </label>
+        </div>
+        <div id="ocr-preview-box" class="hidden text-center pt-1">
+          <img id="ocr-img-preview" class="max-h-28 mx-auto rounded border border-indigo-300 mb-1">
+          <p id="ocr-status-text" class="text-xs font-medium text-indigo-700"></p>
         </div>
       </div>
 
@@ -137,26 +155,89 @@
     }
   </script>
   
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
   let residents = [];
   let rates = {};
   let bills = [];
   let selectedUser = null;
 
-  async function initBilling() {
-    const res = await apiCall('getAllData');
-    if (!res || res.status !== 'success') return;
-    residents = (res.users || []).filter(u => u.role === 'resident');
-    rates = res.rates || {};
-    bills = res.bills || [];
+  function initBilling() {
+    fetchAppDataFast((res) => {
+      residents = (res.users || []).filter(u => u.role === 'resident');
+      rates = res.rates || {};
+      bills = res.bills || [];
 
-    document.getElementById('lbl-rate').innerText = rates.price_per_unit || 0;
-    const svc = parseFloat(rates.service_fee || 0) + parseFloat(rates.meter_fee || 0);
-    document.getElementById('lbl-service').innerText = svc.toFixed(2);
-    document.getElementById('lbl-vat-pct').innerText = rates.vat_percent || 0;
+      document.getElementById('lbl-rate').innerText = rates.price_per_unit || 0;
+      const svc = parseFloat(rates.service_fee || 0) + parseFloat(rates.meter_fee || 0);
+      document.getElementById('lbl-service').innerText = svc.toFixed(2);
+      document.getElementById('lbl-vat-pct').innerText = rates.vat_percent || 0;
 
-    filterHouses();
-    renderRecentBills();
+      filterHouses();
+      renderRecentBills();
+    });
+  }
+
+  // ฟังก์ชันสแกนภาพมิเตอร์ด้วย OCR + ปรับ Contrast ขาวดำให้อ่านตัวเลขแม่นยำขึ้น
+  async function scanMeterImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const previewBox = document.getElementById('ocr-preview-box');
+    const previewImg = document.getElementById('ocr-img-preview');
+    const statusText = document.getElementById('ocr-status-text');
+
+    previewBox.classList.remove('hidden');
+    statusText.innerText = '⏳ กำลังประมวลผลภาพและอ่านตัวเลขมิเตอร์...';
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      previewImg.src = e.target.result;
+      const img = new Image();
+      img.onload = async () => {
+        // ย่อภาพและเพิ่ม Contrast (Grayscale + Threshold) เพื่อให้อ่านตัวเลขมิเตอร์เร็วและแม่นยำ
+        const canvas = document.createElement('canvas');
+        const maxW = 600;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const avg = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const contrast = avg > 120 ? 255 : 0;
+          d[i] = d[i + 1] = d[i + 2] = contrast;
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        try {
+          const worker = await Tesseract.createWorker('eng');
+          await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
+          const { data: { text } } = await worker.recognize(canvas);
+          await worker.terminate();
+
+          // ดึงชุดตัวเลขที่ยาวที่สุดจากภาพ
+          const matches = text.match(/\d+/g);
+          if (matches && matches.length > 0) {
+            const bestNum = matches.sort((a, b) => b.length - a.length)[0];
+            const parsedVal = parseInt(bestNum, 10);
+            document.getElementById('f-curr').value = parsedVal;
+            calculateBill();
+            statusText.innerText = `✅ อ่านเลขมิเตอร์ได้: ${parsedVal} (ตรวจสอบความถูกต้องก่อนบันทึก)`;
+          } else {
+            statusText.innerText = '⚠️ ไม่พบตัวเลขชัดเจน กรุณาถ่ายใกล้หน้าปัดมิเตอร์หรือกรอกตัวเลขเอง';
+          }
+        } catch (err) {
+          console.error(err);
+          statusText.innerText = '⚠️ เกิดข้อผิดพลาดในการอ่านภาพ กรุณากรอกเลขมิเตอร์ด้วยตนเอง';
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   function filterHouses() {
@@ -203,6 +284,7 @@
 
   function resetForm() {
     document.getElementById('issue-bill-form').reset();
+    document.getElementById('ocr-preview-box').classList.add('hidden');
     selectedUser = null;
     calculateBill();
   }

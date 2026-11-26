@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
-  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
       <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
       <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
@@ -29,7 +29,10 @@
 
   <main class="flex-1 p-6 overflow-y-auto">
     
-<h1 class="text-2xl font-bold mb-6">แดชบอร์ดภาพรวมระบบ (Admin Dashboard)</h1>
+<div class="flex justify-between items-center mb-6">
+  <h1 class="text-2xl font-bold">แดชบอร์ดภาพรวมระบบ (Dashboard)</h1>
+  <span id="sync-badge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">⚡ พร้อมใช้งาน</span>
+</div>
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
   <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
     <p class="text-xs text-slate-500">ค่าน้ำที่เก็บได้รวม (บาท)</p>
@@ -89,9 +92,11 @@
   </script>
   
 <script>
-  async function initDashboard() {
-    const res = await apiCall('getAllData');
-    if (!res || res.status !== 'success') return;
+  let uChart = null, rChart = null;
+
+  fetchAppDataFast((res, isCache) => {
+    const badge = document.getElementById('sync-badge');
+    if (badge) badge.innerText = isCache ? '⚡ โหลดจากแคช (กำลังซิงค์...)' : '✅ ข้อมูลล่าสุด';
 
     const bills = res.bills || [];
     const users = res.users || [];
@@ -107,7 +112,6 @@
     document.getElementById('stat-residents').innerText = users.filter(u => u.role === 'resident').length;
     document.getElementById('stat-staff').innerText = users.filter(u => u.role === 'staff' || u.role === 'admin').length;
 
-    // Group by billing_month
     const monthMap = {};
     bills.forEach(b => {
       const m = b.billing_month || 'ไม่ระบุ';
@@ -119,7 +123,6 @@
       else monthMap[m].unpaid += amt;
     });
 
-    // Sort newest first (reverse order of insertion or MM/YYYY)
     const months = Object.keys(monthMap).reverse().slice(0, 12);
 
     let sumUnits = 0, sumTotal = 0, sumPaid = 0, sumUnpaid = 0;
@@ -147,15 +150,18 @@
       </tr>`;
 
     const chartLabels = [...months].reverse();
-    new Chart(document.getElementById('unitsChart'), {
+    if (uChart) uChart.destroy();
+    uChart = new Chart(document.getElementById('unitsChart'), {
       type: 'bar',
       data: {
         labels: chartLabels,
         datasets: [{ label: 'จำนวนหน่วยน้ำที่ใช้', data: chartLabels.map(m => monthMap[m].units), backgroundColor: '#3b82f6' }]
-      }
+      },
+      options: { animation: false }
     });
 
-    new Chart(document.getElementById('revenueChart'), {
+    if (rChart) rChart.destroy();
+    rChart = new Chart(document.getElementById('revenueChart'), {
       type: 'bar',
       data: {
         labels: chartLabels,
@@ -163,10 +169,10 @@
           { label: 'ชำระแล้ว (บาท)', data: chartLabels.map(m => monthMap[m].paid), backgroundColor: '#10b981' },
           { label: 'ค้างชำระ (บาท)', data: chartLabels.map(m => monthMap[m].unpaid), backgroundColor: '#f59e0b' }
         ]
-      }
+      },
+      options: { animation: false }
     });
-  }
-  initDashboard();
+  });
 </script>
 
 </body>

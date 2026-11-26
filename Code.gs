@@ -20,7 +20,10 @@ function handleRequest(e) {
         result = loginUser(payload.username, payload.password);
         break;
       case 'getAllData':
-        result = getAllData();
+        result = getAllData(payload.includeSlips);
+        break;
+      case 'getSlip':
+        result = getBillSlip(payload.bill_id);
         break;
       case 'saveUser':
         result = upsertRow('Users', 'user_id', payload.data);
@@ -90,15 +93,30 @@ function loginUser(username, password) {
   return { status: 'error', message: 'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง' };
 }
 
-function getAllData() {
+// โหลดข้อมูลทั้งหมดแบบรวดเร็ว (ตัด Base64 สลิปขนาดใหญ่ออกในรอบแรก และโหลดเฉพาะเมื่อกดดูสลิป)
+function getAllData(includeSlips) {
+  const bills = sheetToJSON('Bills').map(b => {
+    const hasSlip = Boolean(b.slip_url && String(b.slip_url).length > 10);
+    if (!includeSlips && hasSlip && String(b.slip_url).startsWith('data:image')) {
+      b.slip_url = 'HAS_SLIP';
+    }
+    return b;
+  });
+
   return {
     status: 'success',
     users: sheetToJSON('Users'),
     bank: sheetToJSON('Bank')[0] || {},
     village: sheetToJSON('Village')[0] || {},
     rates: sheetToJSON('Rates')[0] || {},
-    bills: sheetToJSON('Bills')
+    bills: bills
   };
+}
+
+function getBillSlip(billId) {
+  const bills = sheetToJSON('Bills');
+  const b = bills.find(x => String(x.bill_id) === String(billId));
+  return { status: 'success', slip_url: b ? (b.slip_url || '') : '' };
 }
 
 function upsertRow(sheetName, idField, dataObj) {
@@ -115,11 +133,10 @@ function upsertRow(sheetName, idField, dataObj) {
   } else {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][idIndex]) === String(dataObj[idField])) {
-        headers.forEach((h, colIndex) => {
-          if (dataObj[h] !== undefined && dataObj[h] !== '') {
-            sheet.getRange(i + 1, colIndex + 1).setValue(dataObj[h]);
-          }
+        const updatedRow = headers.map((h, colIndex) => {
+          return (dataObj[h] !== undefined && dataObj[h] !== '') ? dataObj[h] : data[i][colIndex];
         });
+        sheet.getRange(i + 1, 1, 1, headers.length).setValues([updatedRow]);
         break;
       }
     }
@@ -184,10 +201,12 @@ function updateBillPayment(billId, method, slipData) {
   const nowStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][idIdx]) === String(billId)) {
-      sheet.getRange(i + 1, statusIdx + 1).setValue('รอตรวจสอบ');
-      if (slipIdx !== -1) sheet.getRange(i + 1, slipIdx + 1).setValue(slipData || '');
-      if (dateIdx !== -1) sheet.getRange(i + 1, dateIdx + 1).setValue(nowStr);
-      if (methodIdx !== -1) sheet.getRange(i + 1, methodIdx + 1).setValue(method || 'โอนเงิน');
+      const row = data[i];
+      row[statusIdx] = 'รอตรวจสอบ';
+      if (slipIdx !== -1) row[slipIdx] = slipData || '';
+      if (dateIdx !== -1) row[dateIdx] = nowStr;
+      if (methodIdx !== -1) row[methodIdx] = method || 'โอนเงิน';
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([row]);
       break;
     }
   }
@@ -206,11 +225,13 @@ function approveBillStatus(billId, newStatus, method) {
   const nowStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][idIdx]) === String(billId)) {
-      sheet.getRange(i + 1, statusIdx + 1).setValue(newStatus);
+      const row = data[i];
+      row[statusIdx] = newStatus;
       if (newStatus === 'ชำระแล้ว') {
-        if (dateIdx !== -1 && !data[i][dateIdx]) sheet.getRange(i + 1, dateIdx + 1).setValue(nowStr);
-        if (methodIdx !== -1 && method) sheet.getRange(i + 1, methodIdx + 1).setValue(method);
+        if (dateIdx !== -1 && !row[dateIdx]) row[dateIdx] = nowStr;
+        if (methodIdx !== -1 && method) row[methodIdx] = method;
       }
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([row]);
       break;
     }
   }

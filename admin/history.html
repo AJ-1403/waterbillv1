@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
-  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
       <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
       <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
@@ -48,6 +48,14 @@
   </table>
 </div>
 
+<div id="slip-viewer-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-xl p-5 max-w-sm w-full text-center">
+    <h3 class="font-bold mb-3">หลักฐานการโอนเงิน</h3>
+    <img id="viewer-img" src="" class="max-h-80 mx-auto rounded border mb-4">
+    <button onclick="document.getElementById('slip-viewer-modal').classList.replace('flex','hidden')" class="px-4 py-2 bg-slate-800 text-white rounded text-sm">ปิดหน้าต่าง</button>
+  </div>
+</div>
+
   </main>
 
   <script src="../assets/js/config.js"></script>
@@ -59,9 +67,7 @@
   </script>
   
 <script>
-  async function loadHistory() {
-    const res = await apiCall('getAllData');
-    if (!res || res.status !== 'success') return;
+  fetchAppDataFast((res) => {
     const paid = (res.bills || []).filter(b => b.status === 'ชำระแล้ว');
     document.getElementById('history-body').innerHTML = paid.map(b => `
       <tr class="border-b hover:bg-slate-50">
@@ -72,10 +78,19 @@
         <td class="p-3">${b.billing_month}</td>
         <td class="p-3 font-bold text-emerald-600">${formatCurrency(b.total_amount)}</td>
         <td class="p-3">${b.payment_method || 'โอนเงิน'}</td>
-        <td class="p-3">${b.slip_url ? `<a href="${b.slip_url}" target="_blank" class="text-blue-600 underline text-xs">ดูสลิป</a>` : '<span class="text-xs text-slate-400">เงินสด / ไม่มีสลิป</span>'}</td>
+        <td class="p-3">${b.slip_url ? `<button onclick="viewSlip('${b.bill_id}')" class="text-blue-600 underline text-xs">ดูสลิป</button>` : '<span class="text-xs text-slate-400">เงินสด</span>'}</td>
       </tr>`).join('');
+  });
+
+  async function viewSlip(billId) {
+    const res = await apiCall('getSlip', { bill_id: billId });
+    if (res && res.slip_url) {
+      document.getElementById('viewer-img').src = res.slip_url;
+      document.getElementById('slip-viewer-modal').classList.replace('hidden', 'flex');
+    } else {
+      alert('ไม่พบรูปภาพสลิป');
+    }
   }
-  loadHistory();
 </script>
 
 </body>

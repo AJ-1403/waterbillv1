@@ -33,9 +33,24 @@
         <p id="m-unpaid" class="text-2xl font-bold text-amber-600 mt-1">0.00</p>
       </div>
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
-        <p class="text-xs text-slate-500">เลขมิเตอร์ล่าสุด</p>
+        <p class="text-xs text-slate-500">เลขมิเตอร์ล่าสุดในระบบ</p>
         <p id="m-meter" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
       </div>
+    </div>
+
+    <!-- Self-Check Meter OCR Calculator for Residents -->
+    <div class="bg-white p-5 rounded-xl shadow-sm border border-indigo-100">
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 class="font-bold text-base text-indigo-900">📷 ถ่ายภาพมิเตอร์เพื่อคำนวณค่าน้ำล่วงหน้า</h2>
+          <p class="text-xs text-slate-500">ถ่ายรูปหน้าปัดมิเตอร์น้ำที่บ้าน ระบบจะอ่านตัวเลขและคำนวณหน่วยที่ใช้ให้ทราบทันที</p>
+        </div>
+        <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-medium shadow">
+          ถ่ายภาพมิเตอร์ตอนนี้
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="estimateMemberMeter(event)">
+        </label>
+      </div>
+      <div id="m-ocr-result" class="hidden mt-3 pt-3 border-t text-sm bg-indigo-50 p-3 rounded-lg"></div>
     </div>
 
     <!-- Unpaid Bills Section -->
@@ -70,7 +85,7 @@
   </main>
 
   <!-- Modal Payment -->
-  <div id="pay-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-40">
+  <div id="pay-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40">
     <div class="bg-white rounded-xl p-6 w-full max-w-md text-sm">
       <h3 class="text-lg font-bold mb-2">แจ้งชำระเงินค่าน้ำ</h3>
       <div id="bank-box" class="bg-blue-50 p-3 rounded-lg mb-4 text-center border border-blue-200"></div>
@@ -96,73 +111,120 @@
   </div>
 
   <script src="../assets/js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script>
     const user = requireAuth(['resident']);
-    let bankInfo = {};
+    let bankInfo = {}, ratesInfo = {}, mChart = null;
 
-    async function initMember() {
+    function initMember() {
       if (!user) return;
       document.getElementById('member-header-info').innerText = `บ้านเลขที่ ${user.house_no} | ${user.full_name}`;
       document.getElementById('m-house').innerText = 'บ้านเลขที่ ' + user.house_no;
       document.getElementById('m-name').innerText = user.full_name;
       document.getElementById('m-meter').innerText = user.last_meter || 0;
 
-      const res = await apiCall('getAllData');
-      if (!res || res.status !== 'success') return;
-      bankInfo = res.bank || {};
+      fetchAppDataFast((res) => {
+        bankInfo = res.bank || {};
+        ratesInfo = res.rates || {};
 
-      const myBills = (res.bills || []).filter(b => String(b.house_no) === String(user.house_no));
-      const unpaid = myBills.filter(b => b.status !== 'ชำระแล้ว');
-      const unpaidSum = unpaid.reduce((s, b) => s + parseFloat(b.total_amount || 0), 0);
-      document.getElementById('m-unpaid').innerText = formatCurrency(unpaidSum);
+        const freshUser = (res.users || []).find(u => String(u.house_no) === String(user.house_no));
+        if (freshUser) document.getElementById('m-meter').innerText = freshUser.last_meter || 0;
 
-      // Render Unpaid
-      const unpaidContainer = document.getElementById('unpaid-list');
-      if (unpaid.length === 0) {
-        unpaidContainer.innerHTML = '<p class="text-sm text-emerald-600">ไม่มียอดค้างชำระ ขอบคุณครับ</p>';
-      } else {
-        unpaidContainer.innerHTML = unpaid.map(b => `
-          <div class="border rounded-lg p-4 flex flex-wrap justify-between items-center gap-3 bg-amber-50">
-            <div>
-              <p class="font-bold">รอบบิล: ${b.billing_month} (${b.units} หน่วย)</p>
-              <p class="text-xs text-slate-600">มิเตอร์: ${b.prev_meter} → ${b.curr_meter}</p>
-            </div>
-            <div class="flex items-center gap-3">
-              <span class="text-lg font-bold text-amber-700">${formatCurrency(b.total_amount)} บาท</span>
-              ${b.status === 'รอชำระเงิน'
-                ? `<button onclick="openPay('${b.bill_id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-medium">แจ้งชำระเงิน</button>`
-                : `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">รอตรวจสอบสลิป</span>`}
-            </div>
-          </div>`).join('');
-      }
+        const myBills = (res.bills || []).filter(b => String(b.house_no) === String(user.house_no));
+        const unpaid = myBills.filter(b => b.status !== 'ชำระแล้ว');
+        const unpaidSum = unpaid.reduce((s, b) => s + parseFloat(b.total_amount || 0), 0);
+        document.getElementById('m-unpaid').innerText = formatCurrency(unpaidSum);
 
-      // Last 12 months history
-      const last12 = [...myBills].reverse().slice(0, 12);
-      document.getElementById('member-history-body').innerHTML = last12.map(b => `
-        <tr class="border-b">
-          <td class="p-3 font-medium">${b.billing_month}</td>
-          <td class="p-3">${b.prev_meter} - ${b.curr_meter}</td>
-          <td class="p-3">${b.units}</td>
-          <td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td>
-          <td class="p-3">${b.status}</td>
-          <td class="p-3 text-xs">${b.paid_date || '-'} ${b.payment_method ? '(' + b.payment_method + ')' : ''}</td>
-        </tr>`).join('');
-
-      const chartData = [...last12].reverse();
-      new Chart(document.getElementById('memberUsageChart'), {
-        type: 'line',
-        data: {
-          labels: chartData.map(b => b.billing_month),
-          datasets: [{
-            label: 'จำนวนหน่วยน้ำที่ใช้ (หน่วย)',
-            data: chartData.map(b => b.units),
-            borderColor: '#2563eb',
-            backgroundColor: 'rgba(37, 99, 235, 0.15)',
-            fill: true,
-            tension: 0.3
-          }]
+        const unpaidContainer = document.getElementById('unpaid-list');
+        if (unpaid.length === 0) {
+          unpaidContainer.innerHTML = '<p class="text-sm text-emerald-600">ไม่มียอดค้างชำระ ขอบคุณครับ</p>';
+        } else {
+          unpaidContainer.innerHTML = unpaid.map(b => `
+            <div class="border rounded-lg p-4 flex flex-wrap justify-between items-center gap-3 bg-amber-50">
+              <div>
+                <p class="font-bold">รอบบิล: ${b.billing_month} (${b.units} หน่วย)</p>
+                <p class="text-xs text-slate-600">มิเตอร์: ${b.prev_meter} → ${b.curr_meter}</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-lg font-bold text-amber-700">${formatCurrency(b.total_amount)} บาท</span>
+                ${b.status === 'รอชำระเงิน'
+                  ? `<button onclick="openPay('${b.bill_id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-medium">แจ้งชำระเงิน</button>`
+                  : `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">รอตรวจสอบสลิป</span>`}
+              </div>
+            </div>`).join('');
         }
+
+        const last12 = [...myBills].reverse().slice(0, 12);
+        document.getElementById('member-history-body').innerHTML = last12.map(b => `
+          <tr class="border-b">
+            <td class="p-3 font-medium">${b.billing_month}</td>
+            <td class="p-3">${b.prev_meter} - ${b.curr_meter}</td>
+            <td class="p-3">${b.units}</td>
+            <td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td>
+            <td class="p-3">${b.status}</td>
+            <td class="p-3 text-xs">${b.paid_date || '-'} ${b.payment_method ? '(' + b.payment_method + ')' : ''}</td>
+          </tr>`).join('');
+
+        const chartData = [...last12].reverse();
+        if (mChart) mChart.destroy();
+        mChart = new Chart(document.getElementById('memberUsageChart'), {
+          type: 'line',
+          data: {
+            labels: chartData.map(b => b.billing_month),
+            datasets: [{
+              label: 'จำนวนหน่วยน้ำที่ใช้ (หน่วย)',
+              data: chartData.map(b => b.units),
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.15)',
+              fill: true,
+              tension: 0.3
+            }]
+          },
+          options: { animation: false }
+        });
       });
+    }
+
+    async function estimateMemberMeter(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const box = document.getElementById('m-ocr-result');
+      box.classList.remove('hidden');
+      box.innerHTML = '⏳ กำลังอ่านตัวเลขจากภาพมิเตอร์...';
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 600 / img.width);
+          canvas.width = img.width * scale; canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const worker = await Tesseract.createWorker('eng');
+          await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
+          const { data: { text } } = await worker.recognize(canvas);
+          await worker.terminate();
+
+          const matches = text.match(/\d+/g);
+          if (matches && matches.length > 0) {
+            const curr = parseInt(matches.sort((a, b) => b.length - a.length)[0], 10);
+            const prev = parseFloat(document.getElementById('m-meter').innerText || 0);
+            const units = Math.max(0, curr - prev);
+            const sub = (units * parseFloat(ratesInfo.price_per_unit || 0)) + parseFloat(ratesInfo.service_fee || 0) + parseFloat(ratesInfo.meter_fee || 0);
+            const total = sub + (sub * (parseFloat(ratesInfo.vat_percent || 0) / 100));
+            box.innerHTML = `
+              <p><b>เลขมิเตอร์ที่อ่านได้:</b> ${curr} (ครั้งก่อน: ${prev})</p>
+              <p><b>ใช้น้ำไปแล้ว:</b> <span class="text-blue-700 font-bold">${units} หน่วย</span> | <b>ประมาณการค่าน้ำ:</b> <span class="text-emerald-700 font-bold">${formatCurrency(total)} บาท</span></p>
+            `;
+          } else {
+            box.innerHTML = '⚠️ ไม่พบตัวเลขชัดเจน กรุณาถ่ายภาพหน้าปัดมิเตอร์ให้ชัดเจนขึ้น';
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
     }
 
     function openPay(billId) {

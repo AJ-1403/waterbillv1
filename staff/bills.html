@@ -15,8 +15,8 @@
       <p id="staff-profile" class="text-xs text-blue-300 mt-1"></p>
     </div>
     <nav class="flex-1 p-3 space-y-1">
-      <a href="billing.html" class="sidebar-link ">📝 ออกบิลค่าน้ำ (หน้าหลัก)</a>
-<a href="bills.html" class="sidebar-link active">🧾 บิลทั้งหมด / รอชำระ / ตรวจสลิป</a>
+      <a href="billing.html" class="sidebar-link ">📝 ออกบิล + สแกนมิเตอร์</a>
+<a href="bills.html" class="sidebar-link active">🧾 บิลทั้งหมด / รับเงินสด / ตรวจสลิป</a>
 <a href="dashboard.html" class="sidebar-link ">📊 สรุปยอด (Dashboard)</a>
 <a href="info.html" class="sidebar-link ">ℹ️ ข้อมูลลูกบ้าน / เรท / ธนาคาร</a>
     </nav>
@@ -55,7 +55,7 @@
 </div>
 
 <!-- Modal Slip / Cash Confirm -->
-<div id="verify-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-40">
+<div id="verify-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40">
   <div class="bg-white rounded-xl p-6 w-full max-w-md text-center text-sm">
     <h3 class="text-lg font-bold mb-3">ตรวจสอบสลิปการโอนเงิน</h3>
     <img id="slip-img" src="" class="max-h-72 mx-auto border rounded mb-4">
@@ -79,12 +79,11 @@
   
 <script>
   let bills = [];
-  async function loadStaffBills() {
-    const res = await apiCall('getAllData');
-    if (res && res.status === 'success') {
+  function loadStaffBills() {
+    fetchAppDataFast((res) => {
       bills = res.bills || [];
       renderStaffBills();
-    }
+    });
   }
 
   function renderStaffBills() {
@@ -122,9 +121,9 @@
     }
   }
 
-  function openVerify(billId) {
-    const b = bills.find(x => x.bill_id === billId);
-    document.getElementById('slip-img').src = b.slip_url || '';
+  async function openVerify(billId) {
+    const res = await apiCall('getSlip', { bill_id: billId });
+    document.getElementById('slip-img').src = res?.slip_url || '';
     document.getElementById('btn-approve').onclick = async () => {
       await apiCall('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: 'โอนเงิน' });
       closeVerify(); loadStaffBills();
