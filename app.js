@@ -613,11 +613,9 @@ function renderBillingCreateView(container) {
       vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
       slip_url: '', paid_date: '', created_by: currentUser.fullName
     }});
-    await waterApiRequest('saveUser', { data: {
-      user_id: member.userId || member.id, username: member.username, role: 'resident',
-      full_name: member.fullName, house_no: member.houseNo, phone: member.phone,
-      meter_no: member.meterNo, last_meter: String(curr)
-    }});
+    await waterApiRequest('updateMeterReading', {
+      user_id: member.userId || member.id, last_meter: String(curr)
+    });
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
