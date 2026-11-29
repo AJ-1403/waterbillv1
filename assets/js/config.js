@@ -1,5 +1,5 @@
 // *** นำ URL จากการ Deploy Google Apps Script มาใส่ที่นี่ ***
-const GAS_DEPLOYMENT_ID = 'https://script.google.com/macros/s/AKfycbwFkCTFFuEQY2bsZK7eAOdE-tego6zJ8vaMC54oCmtqAfNDBurMj-rPbMRmtWKEHZNh/exec';
+const GAS_DEPLOYMENT_ID = 'https://script.google.com/macros/s/AKfycbz_vpNNq28I2qeoR74sSXATQzaM5OGNZHKzai1s7TUF2NP0HntOpb7QqVZRc2ZdmwUp/exec';
 const API_URL = GAS_DEPLOYMENT_ID.startsWith('http')
   ? GAS_DEPLOYMENT_ID
   : `https://script.google.com/macros/s/${GAS_DEPLOYMENT_ID}/exec`;
@@ -121,6 +121,8 @@ async function fetchAppDataFast(onDataReady) {
 }
 
 function getCurrentUser() {
+  // อ่านจาก window.currentUser ก่อน (ถูกเซตโดย crypto.js saveEncryptedSession แล้ว)
+  if (typeof window !== 'undefined' && window.currentUser) return window.currentUser;
   const raw = localStorage.getItem('village_water_user');
   return raw ? JSON.parse(raw) : null;
 }

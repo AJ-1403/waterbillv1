@@ -163,12 +163,67 @@ function toggleMobileSidebar(show) {
   }
 }
 
+/* =========================================================================
+   MOBILE BOTTOM NAVIGATION BAR — ตามสิทธิ์ role
+   ========================================================================= */
+const BOTTOM_NAV_ITEMS = {
+  dashboard:   { label: 'หน้าหลัก', icon: 'fa-solid fa-chart-pie', route: 'dashboard', roles: ['admin', 'treasurer', 'staff', 'member'] },
+  billing:     { label: 'ออกบิล',   icon: 'fa-solid fa-file-invoice-dollar', route: 'billing-create', roles: ['admin', 'staff'] },
+  bills:       { label: 'ประวัติบิล', icon: 'fa-solid fa-file-invoice', route: 'billing-history', roles: ['admin', 'staff', 'member'] },
+  finance:     { label: 'การเงิน',   icon: 'fa-solid fa-sack-dollar', route: 'fin-payers', roles: ['admin', 'treasurer', 'staff'] },
+  members:     { label: 'สมาชิก',    icon: 'fa-solid fa-users', route: 'master-members', roles: ['admin', 'treasurer', 'staff'] },
+  settings:    { label: 'ตั้งค่า',    icon: 'fa-solid fa-gear', route: 'set-theme', roles: ['admin'] },
+  profile:     { label: 'โปรไฟล์',   icon: 'fa-solid fa-user', route: 'profile', roles: ['admin', 'treasurer', 'staff', 'member'] }
+};
+
+function getBottomNavItems() {
+  if (!currentUser) return [];
+  const role = currentUser.role;
+  return Object.values(BOTTOM_NAV_ITEMS).filter((item) => item.roles.includes(role));
+}
+
+function renderMobileBottomNav() {
+  const container = document.getElementById('bottom-nav-container');
+  const nav = document.getElementById('mobile-bottom-nav');
+  if (!container || !nav || !currentUser) return;
+
+  const items = getBottomNavItems();
+  if (items.length === 0) {
+    nav.classList.add('hidden');
+    return;
+  }
+  nav.classList.remove('hidden');
+
+  container.innerHTML = items.map((item) => {
+    const isActive = activeRoute === item.route;
+    return `
+      <a href="javascript:void(0)"
+         onclick="navigateTo('${item.route}')"
+         class="mobile-bottom-nav-item ${isActive ? 'active' : ''} ${isActive ? 'bg-theme-primary/10' : ''}"
+         data-route="${item.route}">
+        <i class="${item.icon}"></i>
+        <span class="bottom-nav-label">${item.label}</span>
+      </a>
+    `;
+  }).join('');
+}
+
+function updateBottomNavActive() {
+  document.querySelectorAll('#bottom-nav-container .mobile-bottom-nav-item').forEach((el) => {
+    const route = el.getAttribute('data-route');
+    const isActive = route === activeRoute;
+    el.classList.toggle('active', isActive);
+    el.classList.toggle('bg-theme-primary/10', isActive);
+  });
+}
+
 function navigateTo(routeId) {
   activeRoute = routeId;
   toggleMobileSidebar(false);
   updateTopHeader(routeId);
   renderSidebarMenu();
   renderWorkspaceView(routeId);
+  updateBottomNavActive();
   resetSessionTimer();
 }
 
@@ -282,6 +337,17 @@ function enterApplication() {
   sessionTimeoutSeconds = (appState.security?.timeoutMinutes || 15) * 60;
   startSessionTimer();
 
+  // วาด bottom nav ตาม role ก่อนเข้าหน้าแรก
+  renderMobileBottomNav();
+
+  // ซิงก์ข้อมูลจาก Google Sheet หลังล็อกอินสำเร็จ (รอบแรกที่รันก่อนล็อกอินจะดึงไม่ได้เพราะยังไม่มี requester)
+  if (typeof syncFromCloudIfAvailable === 'function') {
+    syncFromCloudIfAvailable().then(() => {
+      renderSidebarMenu();
+      renderMobileBottomNav();
+    });
+  }
+
   if (currentUser.role === 'staff') navigateTo('billing-create');
   else navigateTo('dashboard');
 }
@@ -358,6 +424,7 @@ function renderWorkspaceView(routeId) {
     case 'set-theme': renderThemeSettingsView(container); break;
     case 'set-security': renderSecuritySettingsView(container); break;
     case 'set-village': renderVillageSettingsView(container); break;
+    case 'profile': renderProfileView(container); break;
     default: renderDashboardView(container);
   }
 }
@@ -641,6 +708,16 @@ function renderBillingCreateView(container) {
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
+
+    // ส่งข้อมูลบิลไปยัง Google Sheet ผ่าน Apps Script API
+    if (typeof apiCall === 'function') {
+      try {
+        await apiCall('saveBill', { data: toSnakeCase(newBill) }, { showLoader: true });
+      } catch (e) {
+        console.warn('ไม่สามารถส่งข้อมูลบิลไปยัง Google Sheet:', e);
+      }
+    }
+
     showToast(`ออกบิล ${newBill.billId} สำเร็จ`, 'success');
     renderBillingCreateView(container);
   });
@@ -1518,6 +1595,19 @@ function openMemberPayModal(billId) {
 
     closeModal();
     renderWorkspaceView(activeRoute);
+
+    // ส่งสถานะการชำระเงินไปยัง Google Sheet
+    if (typeof apiCall === 'function') {
+      try {
+        await apiCall('payBill', {
+          bill_id: b.billId,
+          payment_method: method,
+          slip_base64: ''
+        }, { showLoader: false, silent: true });
+      } catch (e) {
+        console.warn('ไม่สามารถส่งข้อมูลการชำระเงินไปยัง Google Sheet:', e);
+      }
+    }
   });
 }
 
@@ -1546,6 +1636,103 @@ function openSlipPreviewModal(billId) {
       </div>
     </div>
   `, 'max-w-sm');
+}
+
+function toSnakeCase(obj) {
+  const result = {};
+  for (const [key, val] of Object.entries(obj)) {
+    const snakeKey = key.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase());
+    result[snakeKey] = val;
+  }
+  return result;
+}
+
+function renderProfileView(container) {
+  const user = currentUser;
+  const member = appState.members.find((m) => m.houseNo === user.houseNo || m.id === user.id);
+  const myBills = getVisibleBills();
+  const unpaidBills = myBills.filter((b) => b.status !== 'ชำระแล้ว');
+  const totalUnpaid = unpaidBills.reduce((s, b) => s + Number(b.totalAmount), 0);
+
+  container.innerHTML = `
+    <div class="space-y-6">
+      <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b sm:border-b-0 border-r-0 sm:border-r border-slate-200 pb-4 sm:pb-0 pr-4 sm:pr-0">
+          <div>
+            <h2 class="font-bold text-lg text-slate-800">ข้อมูลโปรไฟล์ผู้ใช้งาน</h2>
+            <p class="text-xs text-slate-500 mt-1">${getRoleLabel(user.role)} • รหัสผู้ใช้: ${user.id}</p>
+          </div>
+          <div class="w-16 h-16 rounded-full bg-theme-primary text-white flex items-center justify-center font-bold text-xl shadow-lg">
+            ${(user.fullName || 'ผู้ใช้').charAt(0)}
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">ชื่อผู้ใช้งาน</p>
+            <p class="font-medium text-slate-800">${user.username || '-'}</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">ชื่อ-นามสกุล</p>
+            <p class="font-medium text-slate-800">${user.fullName || '-'}</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">บทบาทในระบบ</p>
+            <p class="font-medium text-slate-800 capitalize">${getRoleLabel(user.role)}</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">ตำแหน่ง</p>
+            <p class="font-medium text-slate-800">${user.position || '-'}</p>
+          </div>
+          ${member ? `
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">บ้านเลขที่</p>
+            <p class="font-bold text-theme-primary text-lg">${member.houseNo}</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">เลขมิเตอร์ล่าสุด</p>
+            <p class="font-medium text-slate-800">${member.lastMeter || 0} หน่วย</p>
+          </div>
+          ` : ''}
+          <div class="bg-amber-50 p-4 rounded-xl border border-amber-200">
+            <p class="text-[11px] uppercase tracking-wider text-amber-600 font-semibold mb-2">ยอดค้างชำระรวม</p>
+            <p class="font-bold text-amber-700 text-lg">${formatMoney(totalUnpaid)} บาท</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80">
+        <h3 class="font-bold text-sm text-slate-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-file-invoice text-theme-primary"></i>
+          <span>ประวัติบิลค่าน้ำของฉัน</span>
+        </h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b">
+                <th class="p-3">เลขที่บิล</th>
+                <th class="p-3">รอบบิล</th>
+                <th class="p-3 text-right">หน่วย</th>
+                <th class="p-3 text-right">ยอดรวม</th>
+                <th class="p-3">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${myBills.slice(0, 10).map((b) => `
+                <tr class="hover:bg-slate-50">
+                  <td class="p-3 font-mono text-xs font-bold text-slate-800">${b.billId}</td>
+                  <td class="p-3 text-xs text-slate-600">${b.billingMonth}</td>
+                  <td class="p-3 text-right">${b.units}</td>
+                  <td class="p-3 text-right font-bold">${formatMoney(b.totalAmount)} ฿</td>
+                  <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${b.status === 'ชำระแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${b.status}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${myBills.length === 0 ? '<div class="text-center py-6 text-sm text-slate-400">ยังไม่มีประวัติบิลค่าน้ำในระบบ</div>' : ''}
+      </div>
+    </div>
+  `;
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
