@@ -35,7 +35,7 @@ const MENU_STRUCTURE = [
     type: 'group',
     roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer.html' },
+      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer/treasurer.html' },
       { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน', roles: ['admin', 'treasurer', 'staff'] },
       { id: 'fin-collectors', label: 'ตรวจสอบคนรับเงิน', roles: ['admin', 'treasurer'] },
       { id: 'fin-ledger', label: 'บันทึกรายรับ-รายจ่ายอื่น ๆ', roles: ['admin', 'treasurer'] }
@@ -205,62 +205,28 @@ function updateTopHeader(routeId) {
   `;
 }
 
-function selectLoginPreset(username, password) {
-  document.getElementById('login-username').value = username;
-  document.getElementById('login-password').value = password;
-}
-
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('login-username').value.trim();
-  const pwd = document.getElementById('login-password').value.trim();
-  const inputHash = await sha256Hash(pwd);
-
-  let foundUser = appState.users.find((u) => u.username === uname && u.passwordHash === inputHash);
-  let loggedInUser = null;
-
-  if (foundUser) {
-    if (!foundUser.active) {
-      showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
-      return;
-    }
-    loggedInUser = {
-      id: foundUser.id,
-      username: foundUser.username,
-      fullName: foundUser.fullName,
-      role: foundUser.role,
-      position: foundUser.position
+  const pwd = document.getElementById('login-password').value;
+  const button = e.submitter;
+  if (button) button.disabled = true;
+  try {
+    const rawUser = await waterLogin(uname, pwd);
+    const user = {
+      id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
+      username: String(rawUser.username || rawUser.house_no || ''),
+      houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
+      role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
     };
-  } else {
-    const foundMember = appState.members.find((m) => (m.username === uname || m.houseNo === uname) && m.passwordHash === inputHash);
-    if (foundMember) {
-      loggedInUser = {
-        id: foundMember.id,
-        username: foundMember.username,
-        houseNo: foundMember.houseNo,
-        fullName: foundMember.fullName,
-        role: 'member',
-        position: `สมาชิกบ้านเลขที่ ${foundMember.houseNo}`
-      };
-    }
-  }
-
-  if (!loggedInUser) {
-    await recordAuditLog('พยายามเข้าสู่ระบบไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', 'error');
-    return;
-  }
-
-  await saveEncryptedSession(loggedInUser);
-  await recordAuditLog('เข้าสู่ระบบสำเร็จ', `เข้าใช้งานด้วยสิทธิ์ ${getRoleLabel(loggedInUser.role)}`, 'สำเร็จ');
-
-  // If treasurer logs in directly, redirect seamlessly to dedicated treasurer.html
-  if (loggedInUser.role === 'treasurer') {
-    window.location.href = 'treasurer.html';
-    return;
-  }
-
-  enterApplication();
+    appState = waterMapData(await waterLoadData());
+    currentUser = user;
+    await saveEncryptedSession(user);
+    if (user.role === 'treasurer') { window.location.href = 'treasurer/treasurer.html'; return; }
+    enterApplication();
+  } catch (error) {
+    showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
+  } finally { if (button) button.disabled = false; }
 });
 
 function enterApplication() {
@@ -316,6 +282,7 @@ async function lockSessionNow(isAuto = false) {
   if (currentUser) {
     await recordAuditLog(isAuto ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย', 'สำเร็จ');
   }
+  await waterLogout();
   await saveEncryptedSession(null);
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
   document.getElementById('app-shell').classList.add('hidden');
@@ -618,7 +585,7 @@ function renderBillingCreateView(container) {
     const calc = recalcNewBill();
     const billingMonth = `${document.getElementById('bill-month').value}/${document.getElementById('bill-year').value}`;
     const newBill = {
-      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${String(appState.bills.length + 1).padStart(3, '0')}`,
+      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${Date.now()}`,
       billingMonth,
       houseNo: member.houseNo,
       memberName: member.fullName,
@@ -638,6 +605,14 @@ function renderBillingCreateView(container) {
       slipRef: ''
     };
 
+    await waterApiRequest('saveBill', { data: {
+      bill_id: newBill.billId, billing_month: newBill.billingMonth, house_no: newBill.houseNo,
+      user_id: member.userId || member.id, full_name: member.fullName, prev_meter: prev,
+      curr_meter: curr, units: calc.units, water_cost: calc.waterCost,
+      service_fee: Number(appState.rates.serviceFee || 0), meter_fee: Number(appState.rates.meterFee || 0),
+      vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
+      slip_url: '', paid_date: '', created_by: currentUser.fullName
+    }});
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
@@ -844,11 +819,13 @@ async function verifyPayerBill(billId, isApproved) {
   if (!bill) return;
 
   if (isApproved) {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'ชำระแล้ว';
     bill.verifiedBy = currentUser.fullName;
     await recordAuditLog('อนุมัติการชำระเงิน (ตรวจสอบคนจ่ายเงิน)', `บิล ${bill.billId} บ้าน ${bill.houseNo} ยอด ${formatMoney(bill.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${bill.billId} เรียบร้อยแล้ว`, 'success');
   } else {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'รอชำระเงิน';
     bill.verifiedBy = '';
     await recordAuditLog('ปฏิเสธหลักฐานการชำระเงิน', `บิล ${bill.billId} บ้าน ${bill.houseNo} ส่งกลับสถานะรอชำระเงิน`);
@@ -940,6 +917,10 @@ function openRemittanceModal() {
     const amount = parseFloat(document.getElementById('remit-amount').value);
     const note = document.getElementById('remit-note').value.trim();
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    }});
     appState.remittances.unshift({
       id: 'REM-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -1012,6 +993,10 @@ function renderOtherLedgerView(container) {
     const category = document.getElementById('trx-cat').value.trim();
     const amount = parseFloat(document.getElementById('trx-amt').value);
     const note = document.getElementById('trx-note').value.trim();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
+      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    }});
     appState.otherTransactions.unshift({
       id: 'TRX-' + Date.now(),
       date: new Date().toLocaleDateString('th-TH'),
@@ -1056,7 +1041,7 @@ function renderMembersMasterView(container) {
                 <td class="p-3 font-medium">${m.fullName}</td>
                 <td class="p-3 text-slate-600">${m.phone || '-'}</td>
                 <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
-                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Encrypted</span></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Hash</span></td>
               </tr>
             `).join('')}
           </tbody>
@@ -1078,7 +1063,7 @@ function openAddMemberModal() {
         <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล</label><input type="text" id="nm-name" required class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เบอร์โทรศัพท์</label><input type="text" id="nm-phone" class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เลขมิเตอร์เริ่มต้น</label><input type="number" id="nm-meter" value="0" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (เข้ารหัส SHA-256)</label><input type="password" id="nm-pass" value="1234" required class="w-full border rounded-xl p-2.5" /></div>
+        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (จัดเก็บเป็น Hash)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-theme-primary text-white rounded-xl text-xs font-semibold">บันทึกข้อมูลสมาชิก</button>
@@ -1090,17 +1075,22 @@ function openAddMemberModal() {
   document.getElementById('add-member-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const houseNo = document.getElementById('nm-house').value.trim();
-    const passHash = await sha256Hash(document.getElementById('nm-pass').value.trim());
-    appState.members.push({
-      id: 'M' + Date.now(),
-      houseNo,
-      username: houseNo,
-      passwordHash: passHash,
+    const newUserId = 'U-' + Date.now();
+    const newMember = {
+      id: newUserId, userId: newUserId,
+      houseNo, username: houseNo,
       fullName: document.getElementById('nm-name').value.trim(),
       phone: document.getElementById('nm-phone').value.trim(),
       lastMeter: Number(document.getElementById('nm-meter').value || 0),
       status: 'ปกติ'
-    });
+    };
+    await waterApiRequest('saveUser', { data: {
+      user_id: newMember.id, username: houseNo,
+      password: document.getElementById('nm-pass').value,
+      role: 'resident', full_name: newMember.fullName, house_no: houseNo,
+      phone: newMember.phone, meter_no: '', last_meter: String(newMember.lastMeter)
+    }});
+    appState.members.push(newMember);
     await recordAuditLog('เพิ่มสมาชิกผู้ใช้น้ำใหม่', `บ้านเลขที่ ${houseNo}`);
     closeModal();
     showToast('เพิ่มข้อมูลผู้ใช้น้ำเรียบร้อยแล้ว', 'success');
@@ -1133,6 +1123,11 @@ function renderRatesMasterView(container) {
     appState.rates.serviceFee = parseFloat(document.getElementById('rate-svc').value);
     appState.rates.meterFee = parseFloat(document.getElementById('rate-meter').value);
     appState.rates.vatPercent = parseFloat(document.getElementById('rate-vat').value);
+    await waterApiRequest('saveRates', { data: {
+      rate_id: 'R01', price_per_unit: String(appState.rates.pricePerUnit),
+      service_fee: String(appState.rates.serviceFee), meter_fee: String(appState.rates.meterFee),
+      vat_percent: String(appState.rates.vatPercent)
+    }});
     await recordAuditLog('แก้ไขอัตราค่าน้ำและ VAT', `หน่วยละ ${appState.rates.pricePerUnit} บาท, VAT ${appState.rates.vatPercent}%`);
     showToast('บันทึกอัตราค่าน้ำและ VAT เรียบร้อยแล้ว', 'success');
   });
@@ -1201,7 +1196,9 @@ function openResetUserPasswordModal(userId, fullName) {
     e.preventDefault();
     const user = appState.users.find((u) => u.id === userId);
     if (user) {
-      user.passwordHash = await sha256Hash(document.getElementById('rp-new').value.trim());
+      await waterApiRequest('resetPassword', {
+        target_user_id: userId, new_password: document.getElementById('rp-new').value
+      });
       await recordAuditLog('รีเซ็ตรหัสผ่านผู้ใช้งาน', `เปลี่ยนรหัสผ่านให้ ${fullName}`);
       closeModal();
       showToast('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
@@ -1280,12 +1277,12 @@ function renderSecuritySettingsView(container) {
             </div>
             <div>
               <h2 class="font-bold text-base text-slate-800">สถานะการเข้ารหัสข้อมูล (Web Crypto API)</h2>
-              <p class="text-xs text-emerald-600 font-semibold">กำลังทำงานเต็มรูปแบบ (Active &amp; Protected)</p>
+              <p class="text-xs text-emerald-600 font-semibold">ตรวจสอบสิทธิ์ฝั่งเซิร์ฟเวอร์ (Server-side)</p>
             </div>
           </div>
           <div class="space-y-2.5 text-xs text-slate-600">
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสฐานข้อมูล LocalStorage:</span><b class="font-mono text-slate-900">AES-GCM (256-bit)</b></div>
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมแฮชรหัสผ่านผู้ใช้งาน:</span><b class="font-mono text-slate-900">SHA-256 + Salted</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสการเชื่อมต่อข้อมูลหลัก:</span><b class="font-mono text-slate-900">Google Sheets API</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การยืนยันตัวตน:</span><b class="font-mono text-slate-900">Server Session Token</b></div>
             <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การอนุญาตสิทธิ์เข้าถึงข้อมูล (RBAC):</span><b class="text-emerald-700">แยกสิทธิ์ 4 ระดับชัดเจน</b></div>
           </div>
         </div>
@@ -1378,6 +1375,15 @@ function renderVillageSettingsView(container) {
     appState.bank.bankName = document.getElementById('vil-bank').value.trim();
     appState.bank.accountNo = document.getElementById('vil-accno').value.trim();
     appState.bank.accountName = document.getElementById('vil-accname').value.trim();
+    await waterApiRequest('saveVillage', { data: {
+      village_name: appState.village.name, address: appState.village.address,
+      phone: appState.village.phone, tax_id: appState.village.taxId || '',
+      bill_header: appState.village.billFooter
+    }});
+    await waterApiRequest('saveBank', { data: {
+      bank_id: 'B01', bank_name: appState.bank.bankName, account_name: appState.bank.accountName,
+      account_no: appState.bank.accountNo, qr_url: appState.bank.qrUrl || ''
+    }});
     document.getElementById('sidebar-village-name').innerText = appState.village.name;
     await recordAuditLog('แก้ไขข้อมูลหมู่บ้านและหัวบิล', appState.village.name);
     showToast('บันทึกข้อมูลหมู่บ้านเรียบร้อยแล้ว', 'success');
@@ -1502,12 +1508,14 @@ function openMemberPayModal(billId) {
     b.slipRef = ref;
 
     if (method === 'เงินสด') {
+      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method });
       b.status = 'ชำระแล้ว';
       b.collectedBy = currentUser.fullName;
       b.verifiedBy = currentUser.role === 'treasurer' ? currentUser.fullName : 'รอเหรัญญิกรับยอดนำส่ง';
       await recordAuditLog('รับชำระค่าน้ำด้วยเงินสด', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
       showToast('บันทึกการรับชำระเงินสดเรียบร้อยแล้ว', 'success');
     } else {
+      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: method, slip_base64: ref });
       b.status = 'รอตรวจสอบ';
       b.collectedBy = 'โอนเข้าบัญชีหมู่บ้าน';
       await recordAuditLog('แจ้งโอนเงินชำระค่าน้ำ', `บิล ${b.billId} บ้าน ${b.houseNo} เลขอ้างอิง ${ref}`);
@@ -1550,7 +1558,12 @@ window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
   await initializeSystemData();
   const savedSession = await loadEncryptedSession();
-  if (savedSession) {
+  if (savedSession && appState) {
+    currentUser = savedSession;
     enterApplication();
+  } else {
+    currentUser = null;
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('app-shell').classList.add('hidden');
   }
 });
