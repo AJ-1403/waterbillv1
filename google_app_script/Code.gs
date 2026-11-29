@@ -1,411 +1,351 @@
 const SS = SpreadsheetApp.getActiveSpreadsheet();
+const SESSION_TTL_SECONDS = 21600;
 const PASSWORD_SALT = 'VILLAGE_WATER_SECURE_SALT_2026_#99';
 
 function doGet(e) { return handleRequest(e); }
 function doPost(e) { return handleRequest(e); }
 
-function hashPassword(plainText) {
-  const str = String(plainText || '').trim();
-  if (!str) return '';
-  if (str.startsWith('SHA256:')) return str;
-  const rawHash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, PASSWORD_SALT + str, Utilities.Charset.UTF_8);
-  const hex = rawHash.map(b => ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2)).join('');
-  return 'SHA256:' + hex;
+function jsonOutput(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
 }
-
-function verifyPassword(inputPlain, storedPass) {
-  const input = String(inputPlain || '').trim();
-  const stored = String(storedPass || '').trim();
-  if (!input || !stored) return false;
-  if (stored.startsWith('SHA256:')) {
-    return hashPassword(input) === stored;
-  }
-  // รองรับรหัสผ่านเดิมที่ยังไม่เข้ารหัสในครั้งแรก และจะอัปเกรดเป็น SHA256 อัตโนมัติเมื่อล็อกอิน
-  return input === stored;
+function hashPassword(value) {
+  const text = String(value || '');
+  if (!text) return '';
+  if (text.startsWith('SHA256:')) return text;
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, PASSWORD_SALT + text, Utilities.Charset.UTF_8);
+  return 'SHA256:' + bytes.map(b => ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2)).join('');
 }
-
-function getRequester(requesterId) {
-  if (!requesterId) return null;
-  const users = sheetToJSON('Users');
-  return users.find(u => String(u.user_id) === String(requesterId)) || null;
+function verifyPassword(input, stored) {
+  const raw = String(input || ''), saved = String(stored || '');
+  return !!raw && !!saved && (saved.startsWith('SHA256:') ? hashPassword(raw) === saved : raw === saved);
 }
-
-function handleRequest(e) {
-  const lock = LockService.getScriptLock();
-  lock.tryLock(10000);
-  try {
-    let action = e.parameter ? e.parameter.action : '';
-    let payload = {};
-    if (e.postData && e.postData.contents) {
-      payload = JSON.parse(e.postData.contents);
-      if (payload.action) action = payload.action;
-    }
-
-    const requester = getRequester(payload.requester_id);
-    let result = {};
-
-    switch (action) {
-      case 'login':
-        result = loginUser(payload.username, payload.password);
-        break;
-      case 'getAllData':
-        result = getAllData(requester, payload.includeSlips);
-        break;
-      case 'getSlip':
-        result = getBillSlip(requester, payload.bill_id);
-        break;
-      case 'saveUser':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่สามารถเพิ่มหรือแก้ไขข้อมูลผู้ใช้งานได้' };
-        } else {
-          result = saveUserSecure(payload.data);
-        }
-        break;
-      case 'resetPassword':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่มีสิทธิ์รีเซ็ตหรือเปลี่ยนรหัสผ่าน' };
-        } else {
-          result = adminResetPassword(payload.target_user_id, payload.new_password);
-        }
-        break;
-      case 'deleteUser':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่สามารถลบผู้ใช้งานได้' };
-        } else {
-          result = deleteRow('Users', 'user_id', payload.id);
-        }
-        break;
-      case 'saveBank':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่แก้ไขข้อมูลธนาคารได้' };
-        } else {
-          result = updateSingleRow('Bank', payload.data);
-        }
-        break;
-      case 'saveVillage':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่แก้ไขข้อมูลหมู่บ้านได้' };
-        } else {
-          result = updateSingleRow('Village', payload.data);
-        }
-        break;
-      case 'saveRates':
-        if (!requester || requester.role !== 'admin') {
-          result = { status: 'error', message: 'เฉพาะ Admin เท่านั้นที่แก้ไขเรทค่าน้ำได้' };
-        } else {
-          result = updateSingleRow('Rates', payload.data);
-        }
-        break;
-      case 'saveBill':
-        if (!requester || (requester.role !== 'admin' && requester.role !== 'staff')) {
-          result = { status: 'error', message: 'ไม่มีสิทธิ์ออกบิลหรือแก้ไขบิล' };
-        } else {
-          result = saveBillData(payload.data);
-        }
-        break;
-      case 'deleteBill':
-        if (!requester || (requester.role !== 'admin' && requester.role !== 'staff')) {
-          result = { status: 'error', message: 'ไม่มีสิทธิ์ลบบิล' };
-        } else {
-          result = deleteRow('Bills', 'bill_id', payload.id);
-        }
-        break;
-      case 'payBill':
-        if (!requester) {
-          result = { status: 'error', message: 'กรุณาเข้าสู่ระบบก่อนแจ้งชำระเงิน' };
-        } else {
-          result = updateBillPayment(requester, payload.bill_id, payload.payment_method, payload.slip_base64);
-        }
-        break;
-      case 'approveBill':
-        if (!requester || (requester.role !== 'admin' && requester.role !== 'staff')) {
-          result = { status: 'error', message: 'เฉพาะ Admin หรือพนักงานออกบิลเท่านั้นที่ยืนยันการชำระได้' };
-        } else {
-          result = approveBillStatus(payload.bill_id, payload.status, payload.payment_method);
-        }
-        break;
-      default:
-        result = { status: 'error', message: 'Invalid action' };
-    }
-
-    return ContentService.createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function sheetToJSON(sheetName) {
-  const sheet = SS.getSheetByName(sheetName);
-  if (!sheet) return [];
-  const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return [];
-  const headers = data[0];
-  return data.slice(1).map(row => {
-    let obj = {};
-    headers.forEach((h, i) => obj[h] = row[i]);
-    return obj;
+function sheetToJSON(name) {
+  const sheet = SS.getSheetByName(name);
+  if (!sheet) throw new Error('ไม่พบชีต ' + name);
+  const values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+  const headers = values[0].map(v => String(v).trim());
+  return values.slice(1).filter(row => row.some(v => v !== '')).map(row => {
+    const obj = {}; headers.forEach((h, i) => { if (h) obj[h] = row[i]; }); return obj;
   });
 }
-
-function sanitizeUser(u) {
-  const clean = Object.assign({}, u);
-  clean.has_password = Boolean(clean.password && String(clean.password).trim() !== '');
-  delete clean.password; // ไม่ส่งรหัสผ่านหรือค่าแฮชออกไปที่ Frontend เด็ดขาด
+function getHeaders(sheet) {
+  if (!sheet || sheet.getLastColumn() < 1) throw new Error('ไม่พบหัวคอลัมน์');
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(v => String(v).trim());
+}
+function sanitizeUser(user) {
+  const clean = Object.assign({}, user);
+  clean.has_password = !!String(clean.password || '');
+  delete clean.password;
   return clean;
 }
-
+function createSession(user) {
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put('water_session_' + token, String(user.user_id), SESSION_TTL_SECONDS);
+  return token;
+}
+function getSessionUser(token) {
+  if (!token) return null;
+  const userId = CacheService.getScriptCache().get('water_session_' + token);
+  if (!userId) return null;
+  return sheetToJSON('Users').find(u => String(u.user_id) === String(userId)) || null;
+}
+function requireRole(user, roles) {
+  return !!user && roles.indexOf(String(user.role)) >= 0;
+}
+function handleRequest(e) {
+  try {
+    let payload = {};
+    if (e && e.postData && e.postData.contents) payload = JSON.parse(e.postData.contents);
+    const action = payload.action || (e && e.parameter && e.parameter.action) || '';
+    if (action === 'login') return jsonOutput(loginUser(payload.username, payload.password));
+    const requester = getSessionUser(payload.session_token);
+    if (action === 'logout') {
+      if (payload.session_token) CacheService.getScriptCache().remove('water_session_' + payload.session_token);
+      return jsonOutput({ status: 'success' });
+    }
+    if (!requester) return jsonOutput({ status: 'error', message: 'Session หมดอายุหรือไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่' });
+    let result;
+    switch (action) {
+      case 'getAllData': result = getAllData(requester, payload.includeSlips); break;
+      case 'saveFinanceRecord':
+        if (!requireRole(requester, ['admin','treasurer'])) return jsonOutput({status:'error',message:'เฉพาะ Admin หรือ Treasurer เท่านั้น'});
+        result = saveFinanceRecord(payload.record_type, payload.data); break;
+      case 'recordAuditLog': result = appendAuditLog(requester, payload.action_name, payload.detail, payload.log_status); break;
+      case 'getSlip': result = getBillSlip(requester, payload.bill_id); break;
+      case 'saveUser':
+        if (!requireRole(requester, ['admin']) && !(requester.role === 'staff' && payload.data && payload.data.role === 'resident')) {
+          return jsonOutput({status:'error',message:'ไม่มีสิทธิ์จัดการบัญชีผู้ใช้นี้'});
+        }
+        result = requester.role === 'staff' ? saveResidentSecure(payload.data) : saveUserSecure(payload.data); break;
+      case 'updateMeterReading':
+        if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์แก้ไขเลขมิเตอร์'});
+        result = updateMeterReading(payload.user_id, payload.last_meter); break;
+      case 'resetPassword':
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        result = adminResetPassword(payload.target_user_id, payload.new_password); break;
+      case 'deleteUser':
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        result = deleteRow('Users', 'user_id', payload.id); break;
+      case 'saveBank':
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        result = updateSingleRow('Bank', payload.data); break;
+      case 'saveVillage':
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        result = updateSingleRow('Village', payload.data); break;
+      case 'saveRates':
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        result = updateSingleRow('Rates', payload.data); break;
+      case 'saveBill':
+        if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ออกบิล'});
+        result = saveBillData(payload.data); break;
+      case 'deleteBill':
+        if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ลบบิล'});
+        result = deleteRow('Bills', 'bill_id', payload.id); break;
+      case 'payBill': result = updateBillPayment(requester, payload.bill_id, payload.payment_method, payload.slip_base64); break;
+      case 'approveBill':
+        if (!requireRole(requester, ['admin','staff','treasurer'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์อนุมัติการชำระ'});
+        result = approveBillStatus(payload.bill_id, payload.status, payload.payment_method); break;
+      default: return jsonOutput({status:'error',message:'ไม่รองรับ action: ' + action});
+    }
+    return jsonOutput(result);
+  } catch (err) {
+    return jsonOutput({ status: 'error', message: String(err && err.message || err) });
+  }
+}
 function loginUser(username, password) {
   const sheet = SS.getSheetByName('Users');
-  const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return { status: 'error', message: 'ไม่พบข้อมูลผู้ใช้งานในระบบ' };
-
-  const headers = data[0];
-  const userIdx = headers.indexOf('username');
-  const houseIdx = headers.indexOf('house_no');
-  const passIdx = headers.indexOf('password');
-
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i];
-    const uName = String(row[userIdx] || '').trim();
-    const hNo = String(row[houseIdx] || '').trim();
-    const storedPass = String(row[passIdx] || '').trim();
-
-    if ((uName === String(username).trim() || hNo === String(username).trim()) && verifyPassword(password, storedPass)) {
-      // Auto-migrate plaintext password to SHA256 on first successful login
-      if (!storedPass.startsWith('SHA256:')) {
-        sheet.getRange(i + 1, passIdx + 1).setValue(hashPassword(password));
-      }
-      let userObj = {};
-      headers.forEach((h, idx) => userObj[h] = row[idx]);
-      return { status: 'success', user: sanitizeUser(userObj) };
+  if (!sheet) return {status:'error',message:'ไม่พบชีต Users'};
+  const values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return {status:'error',message:'ไม่พบผู้ใช้งาน'};
+  const headers = values[0], ui = headers.indexOf('username'), hi = headers.indexOf('house_no'), pi = headers.indexOf('password');
+  if ([ui,hi,pi].some(i => i < 0)) return {status:'error',message:'โครงสร้างชีต Users ไม่ถูกต้อง'};
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r], u = String(row[ui] || '').trim(), h = String(row[hi] || '').trim();
+    if ((u === String(username || '').trim() || h === String(username || '').trim()) && verifyPassword(password, row[pi])) {
+      if (!String(row[pi]).startsWith('SHA256:')) sheet.getRange(r + 1, pi + 1).setValue(hashPassword(password));
+      const user = {}; headers.forEach((key, i) => user[key] = row[i]);
+      const safe = sanitizeUser(user);
+      return {status:'success', user:safe, session_token:createSession(user)};
     }
   }
-  return { status: 'error', message: 'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง' };
+  return {status:'error',message:'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง'};
 }
-
-function getAllData(requester, includeSlips) {
-  if (!requester) return { status: 'error', message: 'Unauthorized' };
-
-  const allUsers = sheetToJSON('Users').map(sanitizeUser);
-  let visibleUsers = [];
-  let allBills = sheetToJSON('Bills');
-
-  if (requester.role === 'admin') {
-    visibleUsers = allUsers;
-  } else if (requester.role === 'staff') {
-    // Staff เห็นเฉพาะข้อมูลลูกบ้านเพื่อออกบิล ไม่เห็นบัญชี Admin
-    visibleUsers = allUsers.filter(u => u.role === 'resident');
-  } else {
-    // Resident เห็นเฉพาะข้อมูลบ้านของตนเองเท่านั้น (ป้องกันข้อมูลรั่วไหล)
-    visibleUsers = allUsers.filter(u => String(u.house_no) === String(requester.house_no));
-    allBills = allBills.filter(b => String(b.house_no) === String(requester.house_no));
+function getAllData(user, includeSlips) {
+  let users = sheetToJSON('Users').map(sanitizeUser), bills = sheetToJSON('Bills');
+  if (user.role === 'staff') users = users.filter(u => u.role === 'resident');
+  else if (user.role === 'resident') {
+    users = users.filter(u => String(u.house_no) === String(user.house_no));
+    bills = bills.filter(b => String(b.house_no) === String(user.house_no));
   }
-
-  const bills = allBills.map(b => {
-    const hasSlip = Boolean(b.slip_url && String(b.slip_url).length > 10);
-    if (!includeSlips && hasSlip && String(b.slip_url).startsWith('data:image')) {
-      b.slip_url = 'HAS_SLIP';
-    }
+  bills = bills.map(b => {
+    if (!includeSlips && String(b.slip_url || '').startsWith('data:image')) b.slip_url = 'HAS_SLIP';
     return b;
   });
-
-  return {
-    status: 'success',
-    users: visibleUsers,
-    bank: sheetToJSON('Bank')[0] || {},
-    village: sheetToJSON('Village')[0] || {},
-    rates: sheetToJSON('Rates')[0] || {},
-    bills: bills
-  };
+  const canViewFinance = requireRole(user, ['admin','treasurer']);
+  return {status:'success', users, bank:sheetToJSON('Bank')[0] || {}, village:sheetToJSON('Village')[0] || {}, rates:sheetToJSON('Rates')[0] || {}, bills,
+    remittances:canViewFinance ? optionalSheetToJSON('Remittances') : [],
+    other_transactions:canViewFinance ? optionalSheetToJSON('OtherTransactions') : [],
+    reconciliations:canViewFinance ? optionalSheetToJSON('Reconciliations') : [],
+    audit_logs:canViewFinance ? optionalSheetToJSON('AuditLogs') : []};
 }
-
-function getBillSlip(requester, billId) {
-  if (!requester) return { status: 'error', message: 'Unauthorized' };
-  const bills = sheetToJSON('Bills');
-  const b = bills.find(x => String(x.bill_id) === String(billId));
-  if (!b) return { status: 'error', message: 'ไม่พบบิล' };
-  if (requester.role === 'resident' && String(b.house_no) !== String(requester.house_no)) {
-    return { status: 'error', message: 'ไม่มีสิทธิ์ดูสลิปของบ้านหลังอื่น' };
-  }
-  return { status: 'success', slip_url: b.slip_url || '' };
+function getBillSlip(user, billId) {
+  const bill = sheetToJSON('Bills').find(b => String(b.bill_id) === String(billId));
+  if (!bill) return {status:'error',message:'ไม่พบบิล'};
+  if (user.role === 'resident' && String(bill.house_no) !== String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์ดูสลิปของบ้านอื่น'};
+  return {status:'success',slip_url:bill.slip_url || ''};
 }
-
-function saveUserSecure(dataObj) {
-  const sheet = SS.getSheetByName('Users');
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idIndex = headers.indexOf('user_id');
-
-  // เข้ารหัสรหัสผ่านด้วย SHA-256 + Salt ก่อนบันทึกลง Sheet
-  if (dataObj.password && String(dataObj.password).trim() !== '') {
-    dataObj.password = hashPassword(dataObj.password);
-  } else {
-    delete dataObj.password; // ถ้าไม่กรอกรหัสใหม่ในการแก้ไข ให้คงรหัสเดิมไว้
-  }
-
-  if (!dataObj.user_id) {
-    if (!dataObj.password) {
-      return { status: 'error', message: 'กรุณากำหนดรหัสผ่านสำหรับผู้ใช้งานใหม่' };
+function withWriteLock(callback) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return {status:'error',message:'มีรายการอื่นกำลังบันทึก กรุณาลองใหม่'};
+  try { return callback(); } finally { lock.releaseLock(); }
+}
+function upsertRow(sheetName, idField, obj) {
+  return withWriteLock(() => {
+    const sheet = SS.getSheetByName(sheetName), values = sheet.getDataRange().getDisplayValues(), headers = getHeaders(sheet);
+    const idIndex = headers.indexOf(idField);
+    if (idIndex < 0) throw new Error('ไม่พบคอลัมน์ ' + idField);
+    const rowIndex = values.findIndex((row, i) => i > 0 && String(row[idIndex]) === String(obj[idField] || ''));
+    if (!obj[idField] || rowIndex < 0) {
+      obj[idField] = obj[idField] || (sheetName === 'Bills' ? 'BILL-' : 'U-') + Utilities.getUuid();
+      sheet.appendRow(headers.map(h => obj[h] !== undefined ? obj[h] : ''));
+    } else {
+      const old = values[rowIndex];
+      sheet.getRange(rowIndex + 1, 1, 1, headers.length).setValues([headers.map((h,i) => obj[h] !== undefined ? obj[h] : old[i])]);
     }
-    dataObj.user_id = 'U-' + new Date().getTime();
-    const newRow = headers.map(h => dataObj[h] !== undefined ? dataObj[h] : '');
-    sheet.appendRow(newRow);
-  } else {
-    for (let i = 1; i < data.length; i++) {
-      if (String(data[i][idIndex]) === String(dataObj.user_id)) {
-        const updatedRow = headers.map((h, colIndex) => {
-          return (dataObj[h] !== undefined && dataObj[h] !== '') ? dataObj[h] : data[i][colIndex];
-        });
-        sheet.getRange(i + 1, 1, 1, headers.length).setValues([updatedRow]);
-        break;
-      }
-    }
-  }
-  return { status: 'success' };
+    return {status:'success',id:obj[idField]};
+  });
 }
-
-function adminResetPassword(targetUserId, newPassword) {
-  if (!targetUserId || !newPassword || String(newPassword).trim().length < 4) {
-    return { status: 'error', message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
-  }
-  const sheet = SS.getSheetByName('Users');
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idIdx = headers.indexOf('user_id');
-  const passIdx = headers.indexOf('password');
-
-  for (let i = 1; i < data.length; i++) {
-    if (String(data[i][idIdx]) === String(targetUserId)) {
-      sheet.getRange(i + 1, passIdx + 1).setValue(hashPassword(newPassword));
-      return { status: 'success', message: 'รีเซ็ตรหัสผ่านและเข้ารหัสเรียบร้อยแล้ว' };
-    }
-  }
-  return { status: 'error', message: 'ไม่พบผู้ใช้งานที่ต้องการรีเซ็ต' };
+function saveUserSecure(obj) {
+  if (!obj || typeof obj !== 'object') return {status:'error',message:'ข้อมูลผู้ใช้ไม่ถูกต้อง'};
+  if (obj.password) obj.password = hashPassword(obj.password);
+  else delete obj.password;
+  if (!obj.user_id && !obj.password) return {status:'error',message:'ต้องกำหนดรหัสผ่านสำหรับผู้ใช้ใหม่'};
+  return upsertRow('Users','user_id',obj);
 }
-
-function upsertRow(sheetName, idField, dataObj) {
-  const sheet = SS.getSheetByName(sheetName);
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idIndex = headers.indexOf(idField);
-
-  if (!dataObj[idField]) {
-    const prefix = sheetName === 'Bills' ? 'BILL-' : 'U-';
-    dataObj[idField] = prefix + new Date().getTime();
-    const newRow = headers.map(h => dataObj[h] !== undefined ? dataObj[h] : '');
-    sheet.appendRow(newRow);
-  } else {
-    for (let i = 1; i < data.length; i++) {
-      if (String(data[i][idIndex]) === String(dataObj[idField])) {
-        const updatedRow = headers.map((h, colIndex) => {
-          return (dataObj[h] !== undefined && dataObj[h] !== '') ? dataObj[h] : data[i][colIndex];
-        });
-        sheet.getRange(i + 1, 1, 1, headers.length).setValues([updatedRow]);
-        break;
-      }
-    }
-  }
-  return { status: 'success' };
+function adminResetPassword(id, password) {
+  if (!password || String(password).length < 4) return {status:'error',message:'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร'};
+  return withWriteLock(() => {
+    const sheet=SS.getSheetByName('Users'), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet);
+    const i=headers.indexOf('user_id'), p=headers.indexOf('password');
+    for(let r=1;r<values.length;r++) if(String(values[r][i])===String(id)){sheet.getRange(r+1,p+1).setValue(hashPassword(password));return {status:'success'};}
+    return {status:'error',message:'ไม่พบผู้ใช้งาน'};
+  });
 }
-
-function updateSingleRow(sheetName, dataObj) {
-  const sheet = SS.getSheetByName(sheetName);
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const rowValues = headers.map(h => dataObj[h] !== undefined ? dataObj[h] : '');
-  if (data.length <= 1) {
-    sheet.appendRow(rowValues);
-  } else {
-    sheet.getRange(2, 1, 1, headers.length).setValues([rowValues]);
-  }
-  return { status: 'success' };
+function updateSingleRow(name,obj) {
+  return withWriteLock(() => {
+    const sheet=SS.getSheetByName(name), headers=getHeaders(sheet);
+    const row=headers.map(h => obj && obj[h] !== undefined ? obj[h] : '');
+    if(sheet.getLastRow()<2) sheet.appendRow(row); else sheet.getRange(2,1,1,headers.length).setValues([row]);
+    return {status:'success'};
+  });
 }
-
-function deleteRow(sheetName, idField, idValue) {
-  const sheet = SS.getSheetByName(sheetName);
-  const data = sheet.getDataRange().getValues();
-  const idIndex = data[0].indexOf(idField);
-  for (let i = data.length - 1; i >= 1; i--) {
-    if (String(data[i][idIndex]) === String(idValue)) {
-      sheet.deleteRow(i + 1);
-      break;
-    }
-  }
-  return { status: 'success' };
+function deleteRow(name,key,id) {
+  return withWriteLock(() => {
+    const sheet=SS.getSheetByName(name), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet), idx=headers.indexOf(key);
+    for(let r=values.length-1;r>=1;r--) if(String(values[r][idx])===String(id)){sheet.deleteRow(r+1);return {status:'success'};}
+    return {status:'error',message:'ไม่พบรายการที่ต้องการลบ'};
+  });
 }
-
-function saveBillData(billObj) {
-  const res = upsertRow('Bills', 'bill_id', billObj);
-  if (billObj.user_id && billObj.curr_meter !== undefined) {
+function saveBillData(bill) {
+  if (!bill || !bill.bill_id || !bill.house_no || !bill.user_id) return {status:'error',message:'ข้อมูลบิลไม่ครบถ้วน'};
+  return withWriteLock(() => {
+    const billSheet = SS.getSheetByName('Bills');
     const userSheet = SS.getSheetByName('Users');
-    const uData = userSheet.getDataRange().getValues();
-    const uHeaders = uData[0];
-    const idIdx = uHeaders.indexOf('user_id');
-    const meterIdx = uHeaders.indexOf('last_meter');
-    for (let i = 1; i < uData.length; i++) {
-      if (String(uData[i][idIdx]) === String(billObj.user_id)) {
-        userSheet.getRange(i + 1, meterIdx + 1).setValue(billObj.curr_meter);
-        break;
-      }
+    if (!billSheet || !userSheet) return {status:'error',message:'ไม่พบชีต Bills หรือ Users'};
+    const billValues = billSheet.getDataRange().getDisplayValues();
+    const billHeaders = getHeaders(billSheet);
+    const userValues = userSheet.getDataRange().getDisplayValues();
+    const userHeaders = getHeaders(userSheet);
+    const billIdIndex = billHeaders.indexOf('bill_id');
+    const userIdIndex = userHeaders.indexOf('user_id');
+    const meterIndex = userHeaders.indexOf('last_meter');
+    const currMeter = bill.curr_meter;
+    const userRow = userValues.findIndex((row, index) => index > 0 && String(row[userIdIndex]) === String(bill.user_id));
+    if (billIdIndex < 0 || userIdIndex < 0 || meterIndex < 0 || userRow < 1) return {status:'error',message:'ไม่พบผู้ใช้น้ำหรือคอลัมน์ที่จำเป็น'};
+    const billRow = billValues.findIndex((row, index) => index > 0 && String(row[billIdIndex]) === String(bill.bill_id));
+    const nextBillRow = billHeaders.map(header => bill[header] !== undefined ? String(bill[header]) : '');
+    if (billRow < 1) billSheet.appendRow(nextBillRow);
+    else billSheet.getRange(billRow + 1, 1, 1, billHeaders.length).setValues([billHeaders.map((header, i) => bill[header] !== undefined ? String(bill[header]) : billValues[billRow][i])]);
+    userSheet.getRange(userRow + 1, meterIndex + 1).setNumberFormat('@').setValue(String(currMeter));
+    return {status:'success',id:bill.bill_id};
+  });
+}
+function updateBillPayment(user,id,method,slip) {
+  return withWriteLock(() => {
+    const sheet=SS.getSheetByName('Bills'), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet);
+    const idIdx=headers.indexOf('bill_id'), houseIdx=headers.indexOf('house_no'), statusIdx=headers.indexOf('status');
+    for(let r=1;r<values.length;r++) if(String(values[r][idIdx])===String(id)){
+      if(user.role==='resident' && String(values[r][houseIdx])!==String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น'};
+      const row=values[r]; row[statusIdx]='รอตรวจสอบ';
+      const set=(key,val)=>{const i=headers.indexOf(key);if(i>=0)row[i]=val;};
+      set('slip_url',slip || ''); set('paid_date',Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss')); set('payment_method',method || 'โอนเงิน');
+      sheet.getRange(r+1,1,1,headers.length).setValues([row]); return {status:'success'};
     }
-  }
-  return res;
+    return {status:'error',message:'ไม่พบบิล'};
+  });
+}
+function approveBillStatus(id,status,method) {
+  return withWriteLock(() => {
+    const sheet=SS.getSheetByName('Bills'), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet);
+    const idIdx=headers.indexOf('bill_id'), statusIdx=headers.indexOf('status');
+    for(let r=1;r<values.length;r++) if(String(values[r][idIdx])===String(id)){
+      const row=values[r]; row[statusIdx]=status;
+      const set=(key,val)=>{const i=headers.indexOf(key);if(i>=0)row[i]=val;};
+      if(status==='ชำระแล้ว'){set('paid_date',row[headers.indexOf('paid_date')] || Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss'));if(method)set('payment_method',method);}
+      sheet.getRange(r+1,1,1,headers.length).setValues([row]); return {status:'success'};
+    }
+    return {status:'error',message:'ไม่พบบิล'};
+  });
 }
 
-function updateBillPayment(requester, billId, method, slipData) {
+/**
+ * Run manually from the Apps Script editor after backing up the spreadsheet.
+ * Adds the optional payment_method field required to retain payment channel.
+ * This migration is intentionally NOT called automatically by the web app.
+ */
+function migrateBillsPaymentMethodColumn() {
   const sheet = SS.getSheetByName('Bills');
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idIdx = headers.indexOf('bill_id');
-  const houseIdx = headers.indexOf('house_no');
-  const statusIdx = headers.indexOf('status');
-  const slipIdx = headers.indexOf('slip_url');
-  const dateIdx = headers.indexOf('paid_date');
-  const methodIdx = headers.indexOf('payment_method');
-
-  const nowStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
-  for (let i = 1; i < data.length; i++) {
-    if (String(data[i][idIdx]) === String(billId)) {
-      if (requester.role === 'resident' && String(data[i][houseIdx]) !== String(requester.house_no)) {
-        return { status: 'error', message: 'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านหลังอื่น' };
-      }
-      const row = data[i];
-      row[statusIdx] = 'รอตรวจสอบ';
-      if (slipIdx !== -1) row[slipIdx] = slipData || '';
-      if (dateIdx !== -1) row[dateIdx] = nowStr;
-      if (methodIdx !== -1) row[methodIdx] = method || 'โอนเงิน';
-      sheet.getRange(i + 1, 1, 1, headers.length).setValues([row]);
-      break;
-    }
-  }
-  return { status: 'success' };
+  if (!sheet) throw new Error('ไม่พบชีต Bills');
+  const headers = getHeaders(sheet);
+  if (headers.indexOf('payment_method') >= 0) return 'คอลัมน์ payment_method มีอยู่แล้ว';
+  sheet.getRange(1, headers.length + 1).setValue('payment_method');
+  return 'เพิ่มคอลัมน์ payment_method แล้ว';
 }
 
-function approveBillStatus(billId, newStatus, method) {
-  const sheet = SS.getSheetByName('Bills');
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idIdx = headers.indexOf('bill_id');
-  const statusIdx = headers.indexOf('status');
-  const dateIdx = headers.indexOf('paid_date');
-  const methodIdx = headers.indexOf('payment_method');
+function optionalSheetToJSON(name) {
+  return SS.getSheetByName(name) ? sheetToJSON(name) : [];
+}
 
-  const nowStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
-  for (let i = 1; i < data.length; i++) {
-    if (String(data[i][idIdx]) === String(billId)) {
-      const row = data[i];
-      row[statusIdx] = newStatus;
-      if (newStatus === 'ชำระแล้ว') {
-        if (dateIdx !== -1 && !row[dateIdx]) row[dateIdx] = nowStr;
-        if (methodIdx !== -1 && method) row[methodIdx] = method;
+function saveFinanceRecord(recordType, data) {
+  if (!data || typeof data !== 'object') return {status:'error',message:'ข้อมูลรายการไม่ถูกต้อง'};
+  const config = {
+    remittance: ['Remittances', 'remittance_id'],
+    transaction: ['OtherTransactions', 'transaction_id'],
+    reconciliation: ['Reconciliations', 'reconciliation_id']
+  }[String(recordType || '')];
+  if (!config) return {status:'error',message:'ไม่รองรับประเภทรายการนี้'};
+  if (!SS.getSheetByName(config[0])) return {status:'error',message:'ยังไม่มีชีต ' + config[0] + ' กรุณารัน setupFinanceSheets หลังสำรองข้อมูล'};
+  return upsertRow(config[0], config[1], data);
+}
+
+function appendAuditLog(user, actionName, detail, logStatus) {
+  const sheet = SS.getSheetByName('AuditLogs');
+  if (!sheet) return {status:'error',message:'ยังไม่มีชีต AuditLogs กรุณารัน setupFinanceSheets หลังสำรองข้อมูล'};
+  return withWriteLock(() => {
+    sheet.appendRow([
+      'LOG-' + Utilities.getUuid(), Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss'),
+      String(user.full_name || user.username || ''), String(actionName || ''), String(detail || ''), String(logStatus || 'สำเร็จ')
+    ]);
+    return {status:'success'};
+  });
+}
+
+/**
+ * Run manually in Apps Script after backing up the spreadsheet.
+ * Creates the additional V5 financial tabs; it never runs automatically.
+ */
+function setupFinanceSheets() {
+  const schemas = {
+    Remittances: ['remittance_id','date','collector_name','amount','note','status','received_by'],
+    OtherTransactions: ['transaction_id','date','type','category','amount','note','recorded_by'],
+    Reconciliations: ['reconciliation_id','date','system_balance','counted_cash','bank_balance','diff','note','auditor'],
+    AuditLogs: ['log_id','timestamp','actor','action','detail','status']
+  };
+  Object.keys(schemas).forEach(name => {
+    let sheet = SS.getSheetByName(name);
+    if (!sheet) sheet = SS.insertSheet(name);
+    if (sheet.getLastRow() === 0) sheet.getRange(1,1,1,schemas[name].length).setValues([schemas[name]]);
+  });
+  return 'สร้าง/ตรวจสอบชีตการเงิน V5 เรียบร้อยแล้ว';
+}
+
+function updateMeterReading(userId, lastMeter) {
+  if (!userId || lastMeter === undefined || Number(lastMeter) < 0) return {status:'error',message:'ข้อมูลเลขมิเตอร์ไม่ถูกต้อง'};
+  return withWriteLock(() => {
+    const sheet = SS.getSheetByName('Users'), values = sheet.getDataRange().getDisplayValues(), headers = getHeaders(sheet);
+    const idIndex = headers.indexOf('user_id'), meterIndex = headers.indexOf('last_meter');
+    if (idIndex < 0 || meterIndex < 0) return {status:'error',message:'ไม่พบคอลัมน์ user_id หรือ last_meter'};
+    for (let row = 1; row < values.length; row++) {
+      if (String(values[row][idIndex]) === String(userId)) {
+        sheet.getRange(row + 1, meterIndex + 1).setNumberFormat('@').setValue(String(lastMeter));
+        return {status:'success'};
       }
-      sheet.getRange(i + 1, 1, 1, headers.length).setValues([row]);
-      break;
     }
-  }
-  return { status: 'success' };
+    return {status:'error',message:'ไม่พบผู้ใช้น้ำ'};
+  });
+}
+
+function saveResidentSecure(obj) {
+  if (!obj || typeof obj !== 'object' || String(obj.role) !== 'resident') return {status:'error',message:'เจ้าหน้าที่เพิ่มหรือแก้ไขได้เฉพาะบัญชีผู้ใช้น้ำ'};
+  const sheet = SS.getSheetByName('Users');
+  const values = sheet.getDataRange().getDisplayValues();
+  const headers = getHeaders(sheet);
+  const idIndex = headers.indexOf('user_id'), roleIndex = headers.indexOf('role');
+  const existing = values.findIndex((row, index) => index > 0 && String(row[idIndex]) === String(obj.user_id || ''));
+  if (existing > 0 && String(values[existing][roleIndex]) !== 'resident') return {status:'error',message:'ไม่อนุญาตให้เจ้าหน้าที่แก้ไขบัญชีที่ไม่ใช่ผู้ใช้น้ำ'};
+  if (existing < 0 && !obj.password) return {status:'error',message:'ต้องกำหนดรหัสผ่านสำหรับผู้ใช้น้ำใหม่'};
+  if (obj.password) obj.password = hashPassword(obj.password);
+  else delete obj.password;
+  return upsertRow('Users','user_id',obj);
 }
