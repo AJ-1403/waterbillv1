@@ -54,8 +54,8 @@ function enterTreasurerPortal() {
 }
 
 async function treasurerLogout() {
-  await waterLogout();
   await recordAuditLog('ออกจากระบบจากหน้าเหรัญญิก', currentUser?.fullName || '');
+  await waterLogout();
   await saveEncryptedSession(null);
   window.location.href = 'index.html';
 }
