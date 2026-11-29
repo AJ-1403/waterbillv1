@@ -68,6 +68,10 @@ function handleRequest(e) {
     let result;
     switch (action) {
       case 'getAllData': result = getAllData(requester, payload.includeSlips); break;
+      case 'saveFinanceRecord':
+        if (!requireRole(requester, ['admin','treasurer','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์บันทึกรายการการเงิน'});
+        result = saveFinanceRecord(payload.record_type, payload.data); break;
+      case 'recordAuditLog': result = appendAuditLog(requester, payload.action_name, payload.detail, payload.log_status); break;
       case 'getSlip': result = getBillSlip(requester, payload.bill_id); break;
       case 'saveUser':
         if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
@@ -133,7 +137,9 @@ function getAllData(user, includeSlips) {
     if (!includeSlips && String(b.slip_url || '').startsWith('data:image')) b.slip_url = 'HAS_SLIP';
     return b;
   });
-  return {status:'success', users, bank:sheetToJSON('Bank')[0] || {}, village:sheetToJSON('Village')[0] || {}, rates:sheetToJSON('Rates')[0] || {}, bills};
+  return {status:'success', users, bank:sheetToJSON('Bank')[0] || {}, village:sheetToJSON('Village')[0] || {}, rates:sheetToJSON('Rates')[0] || {}, bills,
+    remittances:optionalSheetToJSON('Remittances'), other_transactions:optionalSheetToJSON('OtherTransactions'),
+    reconciliations:optionalSheetToJSON('Reconciliations'), audit_logs:optionalSheetToJSON('AuditLogs')};
 }
 function getBillSlip(user, billId) {
   const bill = sheetToJSON('Bills').find(b => String(b.bill_id) === String(billId));
@@ -237,4 +243,51 @@ function migrateBillsPaymentMethodColumn() {
   if (headers.indexOf('payment_method') >= 0) return 'คอลัมน์ payment_method มีอยู่แล้ว';
   sheet.getRange(1, headers.length + 1).setValue('payment_method');
   return 'เพิ่มคอลัมน์ payment_method แล้ว';
+}
+
+function optionalSheetToJSON(name) {
+  return SS.getSheetByName(name) ? sheetToJSON(name) : [];
+}
+
+function saveFinanceRecord(recordType, data) {
+  if (!data || typeof data !== 'object') return {status:'error',message:'ข้อมูลรายการไม่ถูกต้อง'};
+  const config = {
+    remittance: ['Remittances', 'remittance_id'],
+    transaction: ['OtherTransactions', 'transaction_id'],
+    reconciliation: ['Reconciliations', 'reconciliation_id']
+  }[String(recordType || '')];
+  if (!config) return {status:'error',message:'ไม่รองรับประเภทรายการนี้'};
+  if (!SS.getSheetByName(config[0])) return {status:'error',message:'ยังไม่มีชีต ' + config[0] + ' กรุณารัน setupFinanceSheets หลังสำรองข้อมูล'};
+  return upsertRow(config[0], config[1], data);
+}
+
+function appendAuditLog(user, actionName, detail, logStatus) {
+  const sheet = SS.getSheetByName('AuditLogs');
+  if (!sheet) return {status:'error',message:'ยังไม่มีชีต AuditLogs กรุณารัน setupFinanceSheets หลังสำรองข้อมูล'};
+  return withWriteLock(() => {
+    sheet.appendRow([
+      'LOG-' + Utilities.getUuid(), Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss'),
+      String(user.full_name || user.username || ''), String(actionName || ''), String(detail || ''), String(logStatus || 'สำเร็จ')
+    ]);
+    return {status:'success'};
+  });
+}
+
+/**
+ * Run manually in Apps Script after backing up the spreadsheet.
+ * Creates the additional V5 financial tabs; it never runs automatically.
+ */
+function setupFinanceSheets() {
+  const schemas = {
+    Remittances: ['remittance_id','date','collector_name','amount','note','status','received_by'],
+    OtherTransactions: ['transaction_id','date','type','category','amount','note','recorded_by'],
+    Reconciliations: ['reconciliation_id','date','system_balance','counted_cash','bank_balance','diff','note','auditor'],
+    AuditLogs: ['log_id','timestamp','actor','action','detail','status']
+  };
+  Object.keys(schemas).forEach(name => {
+    let sheet = SS.getSheetByName(name);
+    if (!sheet) sheet = SS.insertSheet(name);
+    if (sheet.getLastRow() === 0) sheet.getRange(1,1,1,schemas[name].length).setValues([schemas[name]]);
+  });
+  return 'สร้าง/ตรวจสอบชีตการเงิน V5 เรียบร้อยแล้ว';
 }
