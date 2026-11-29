@@ -2,361 +2,192 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f766e" />
-  <title>ระบบจัดการน้ำประปาหมู่บ้านสะเดาพัฒนา (v5)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>ระบบบริหารจัดการและออกบิลค่าน้ำประปาหมู่บ้าน (V5)</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <!-- หน้าล็อกอิน -->
-  <section id="login-view" class="auth-wrapper">
-    <div class="auth-card">
-      <div class="brand-badge">💧 ประปาหมู่บ้านสะเดาพัฒนา</div>
-      <h1>เข้าสู่ระบบจัดการบิลน้ำ</h1>
-      <p class="subtitle">เวอร์ชัน 5 • เข้ารหัสข้อมูล AES-GCM 256-bit &amp; ระบบตรวจสอบเหรัญญิก</p>
-      <form id="login-form">
-        <div class="form-group">
-          <label for="login-username">ชื่อผู้ใช้งาน</label>
-          <input type="text" id="login-username" placeholder="เช่น admin, biller, treasurer, m001" required />
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 1. LOGIN & SECURITY GATEWAY SCREEN -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200/80">
+      <div class="bg-theme-primary text-white p-6 text-center relative">
+        <div class="w-16 h-16 bg-white/15 backdrop-blur-sm rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-inner border border-white/20">
+          <i class="fa-solid fa-droplet"></i>
         </div>
-        <div class="form-group">
-          <label for="login-password">รหัสผ่าน</label>
-          <input type="password" id="login-password" placeholder="กรอกรหัสผ่าน" required />
+        <h1 class="text-xl font-bold tracking-tight">ระบบบริหารจัดการประปาหมู่บ้าน (V5)</h1>
+        <p class="text-xs text-white/80 mt-1">ระบบออกบิล การเงิน และหน้าเหรัญญิกแยกเฉพาะทาง</p>
+        <div class="mt-3 inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-300/30 text-emerald-100 text-[11px] px-3 py-1 rounded-full">
+          <i class="fa-solid fa-shield-halved text-emerald-300"></i>
+          <span>Web Crypto API (AES-256-GCM &amp; SHA-256)</span>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">เข้าสู่ระบบ</button>
-      </form>
-      <div class="demo-accounts">
-        <strong>บัญชีทดสอบ (รหัสผ่าน: 1234 ทุกบัญชี):</strong>
-        <ul>
-          <li><code>admin</code> — ผู้ดูแลระบบ (เข้าถึงได้ทุกเมนู + ตั้งค่าธีม/สำรองข้อมูล)</li>
-          <li><code>biller</code> — พนักงานออกบิล (จดมิเตอร์ + ออกบิลค่าน้ำ)</li>
-          <li><code>treasurer</code> — เหรัญญิก (รับชำระ + รายรับ-รายจ่าย + กระทบยอดเงินสด)</li>
-          <li><code>m001</code> — สมาชิกบ้านเลขที่ 101/1 (ดูบิลย้อนหลัง 12 เดือน + ใบเสร็จ)</li>
-        </ul>
+      </div>
+
+      <div class="p-6 sm:p-7 space-y-5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-2">เลือกบทบาทผู้ใช้งาน (จำลองการเข้าสู่ระบบหรือกรอกรหัส)</label>
+          <div class="grid grid-cols-2 gap-2" id="role-quick-buttons">
+            <button type="button" onclick="selectLoginPreset('admin', '1234')" class="preset-btn border-2 border-theme-primary bg-theme-light text-theme-primary p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-theme-primary text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-user-shield"></i></span>
+              <div>
+                <div class="text-xs font-bold">ผู้ดูแลระบบ</div>
+                <div class="text-[10px] opacity-75">Admin (1234)</div>
+              </div>
+            </button>
+            <button type="button" onclick="selectLoginPreset('treasurer', '1234')" class="preset-btn border border-slate-200 hover:border-emerald-400 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-coins"></i></span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">เหรัญญิก (หน้าแยก)</div>
+                <div class="text-[10px] text-emerald-600 font-semibold">Treasurer (1234)</div>
+              </div>
+            </button>
+            <button type="button" onclick="selectLoginPreset('staff', '1234')" class="preset-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-file-invoice"></i></span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">พนักงานออกบิล</div>
+                <div class="text-[10px] text-slate-500">Staff (1234)</div>
+              </div>
+            </button>
+            <button type="button" onclick="selectLoginPreset('99/1', '1234')" class="preset-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-cyan-600 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-house-user"></i></span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">สมาชิก/ผู้ใช้น้ำ</div>
+                <div class="text-[10px] text-slate-500">บ้าน 99/1 (1234)</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <form id="login-form" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username) หรือ บ้านเลขที่</label>
+            <div class="relative">
+              <i class="fa-solid fa-user absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
+              <input type="text" id="login-username" value="admin" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="กรอกชื่อผู้ใช้หรือบ้านเลขที่" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">รหัสผ่าน / PIN (ตรวจสอบด้วย SHA-256 Hash)</label>
+            <div class="relative">
+              <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
+              <input type="password" id="login-password" value="1234" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••" />
+            </div>
+          </div>
+          <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-right-to-bracket"></i>
+            <span>เข้าสู่ระบบอย่างปลอดภัย</span>
+          </button>
+        </form>
+
+        <div class="pt-1 border-t border-slate-100 flex items-center justify-between text-xs">
+          <span class="text-slate-500">เข้าสู่ระบบฝ่ายการเงินโดยตรง:</span>
+          <a href="treasurer.html" class="text-emerald-700 font-bold hover:underline flex items-center gap-1">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดหน้าเหรัญญิกแยก
+          </a>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- หน้าหลักแอปพลิเคชัน -->
-  <div id="app-shell" class="app-shell hidden">
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <div class="logo">💧 ประปาสะเดาพัฒนา</div>
-        <span class="version-pill">v5.0 Secure</span>
+  <!-- 2. MAIN APPLICATION SHELL -->
+  <div id="app-shell" class="hidden min-h-screen flex-1 flex flex-col lg:flex-row">
+    <div id="sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden lg:hidden"></div>
+
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out shrink-0 no-print">
+      <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-theme-primary text-white flex items-center justify-center text-xl shadow-md">
+            <i class="fa-solid fa-droplet"></i>
+          </div>
+          <div>
+            <h2 id="sidebar-village-name" class="text-sm font-bold text-white leading-tight">ประปาหมู่บ้าน</h2>
+            <span class="text-[11px] text-emerald-400 flex items-center gap-1 mt-0.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> V5 AES-256 Vault
+            </span>
+          </div>
+        </div>
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden text-slate-400 hover:text-white p-1.5">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
       </div>
-      <div class="user-profile-box">
-        <div id="current-user-name" class="user-name">-</div>
-        <div id="current-user-role" class="user-role-badge">-</div>
+
+      <div class="px-4 py-3 bg-slate-800/60 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="user-avatar-badge" class="w-9 h-9 rounded-full bg-theme-primary text-white flex items-center justify-center font-bold text-sm shrink-0">A</div>
+          <div class="truncate">
+            <div id="sidebar-user-name" class="text-xs font-semibold text-white truncate">ผู้ดูแลระบบ</div>
+            <div id="sidebar-user-role" class="text-[11px] text-slate-400 truncate">ผู้ดูแลระบบ (Admin)</div>
+          </div>
+        </div>
+        <span id="session-timer-badge" title="เวลานับถอยหลังล็อกหน้าจออัตโนมัติ" class="text-[10px] font-mono bg-slate-900 text-slate-300 px-2 py-1 rounded-md border border-slate-700">15:00</span>
       </div>
-      <nav id="sidebar-nav" class="sidebar-nav"></nav>
-      <div class="sidebar-footer">
-        <button id="btn-sync-now" class="btn btn-outline btn-sm btn-block">🔄 อัปเดตข้อมูลล่าสุด</button>
-        <button id="btn-logout" class="btn btn-danger btn-sm btn-block">ออกจากระบบ</button>
+
+      <nav id="sidebar-nav-menu" class="flex-1 p-3 space-y-1 overflow-y-auto text-sm"></nav>
+
+      <div class="p-4 border-t border-slate-800 space-y-2">
+        <a id="sidebar-treasurer-link" href="treasurer.html" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-2 shadow">
+          <i class="fa-solid fa-coins"></i>
+          <span>เปิดหน้าเหรัญญิก (หน้าแยก)</span>
+        </a>
+        <button onclick="lockSessionNow()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 px-3 rounded-xl text-xs font-medium transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-lock"></i>
+          <span>ล็อกหน้าจอทันที</span>
+        </button>
+        <button onclick="logoutUser()" class="w-full bg-red-600/90 hover:bg-red-600 text-white py-2 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>ออกจากระบบ</span>
+        </button>
       </div>
     </aside>
 
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <h2 id="page-title">ภาพรวมระบบ</h2>
-          <p id="sync-status" class="sync-indicator">🔒 ข้อมูลเข้ารหัสปลอดภัย (AES-GCM 256-bit)</p>
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div class="min-w-0">
+            <nav id="top-breadcrumb" class="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
+              <span>หน้าหลัก</span>
+              <i class="fa-solid fa-chevron-right text-[9px]"></i>
+              <span class="text-theme-primary font-medium">แดชบอร์ด</span>
+            </nav>
+            <h1 id="top-page-title" class="text-base sm:text-lg font-bold text-slate-800 truncate">แดชบอร์ด (ภาพรวมระบบ)</h1>
+          </div>
         </div>
-        <div class="topbar-actions">
-          <button id="btn-install-pwa" class="btn btn-secondary btn-sm hidden">📲 ติดตั้งแอป</button>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="hidden md:flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-xl text-xs font-medium">
+            <i class="fa-solid fa-shield-check"></i>
+            <span>เข้ารหัสข้อมูล AES-256</span>
+          </div>
+          <button id="quick-btn-billing" onclick="navigateTo('billing-create')" class="hidden sm:inline-flex items-center gap-1.5 bg-theme-primary hover:bg-theme-primary-hover text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition">
+            <i class="fa-solid fa-plus"></i>
+            <span>ออกบิล</span>
+          </button>
+          <a id="quick-btn-treasurer" href="treasurer.html" class="hidden sm:inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition">
+            <i class="fa-solid fa-coins"></i>
+            <span>หน้าเหรัญญิกแยก</span>
+          </a>
         </div>
       </header>
 
-      <!-- Tab: Dashboard -->
-      <section id="tab-dashboard" class="tab-panel">
-        <div class="kpi-grid" id="dashboard-kpis"></div>
-        <div class="card">
-          <div class="card-header">
-            <h3>📊 สถิติการใช้น้ำและยอดจัดเก็บรายเดือน (12 เดือนล่าสุด)</h3>
-          </div>
-          <div id="usage-chart" class="bar-chart-container"></div>
-        </div>
-        <div class="card">
-          <div class="card-header">
-            <h3>🧾 รายการบิลล่าสุด</h3>
-          </div>
-          <div class="table-responsive">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>เลขที่บิล</th>
-                  <th>สมาชิก / บ้านเลขที่</th>
-                  <th>รอบบิล</th>
-                  <th>หน่วยที่ใช้</th>
-                  <th>ยอดสุทธิ (รวม VAT)</th>
-                  <th>สถานะ</th>
-                  <th>จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="recent-bills-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab: จดมิเตอร์ & ออกบิล -->
-      <section id="tab-billing" class="tab-panel hidden">
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <h3>📝 บันทึกเลขมิเตอร์และออกบิลค่าน้ำ</h3>
-            </div>
-            <form id="meter-form">
-              <div class="form-group">
-                <label for="bill-member">เลือกผู้ใช้น้ำ</label>
-                <select id="bill-member" required></select>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="bill-month">รอบเดือน (YYYY-MM)</label>
-                  <input type="month" id="bill-month" required />
-                </div>
-                <div class="form-group">
-                  <label for="bill-prev">เลขมิเตอร์ครั้งก่อน</label>
-                  <input type="number" id="bill-prev" readonly />
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="bill-curr">เลขมิเตอร์ครั้งหลัง</label>
-                  <input type="number" id="bill-curr" min="0" required />
-                </div>
-                <div class="form-group">
-                  <label for="bill-photo">แนบรูปถ่ายหน้าปัดมิเตอร์ (ถ้ามี)</label>
-                  <input type="file" id="bill-photo" accept="image/*" />
-                </div>
-              </div>
-              <div id="bill-preview-box" class="preview-box">
-                <div>จำนวนหน่วยที่ใช้: <strong id="calc-units">0</strong> หน่วย</div>
-                <div>ค่าน้ำดิบ (<span id="rate-display">8</span> บ./หน่วย) + ค่ารักษามิเตอร์: <strong id="calc-subtotal">0.00</strong> บาท</div>
-                <div>ภาษีมูลค่าเพิ่ม (VAT 7%): <strong id="calc-vat">0.00</strong> บาท</div>
-                <div class="total-line">ยอดรวมสุทธิ: <strong id="calc-total">0.00</strong> บาท</div>
-              </div>
-              <button type="submit" class="btn btn-primary btn-block">บันทึกและออกบิล</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h3>📋 รายการบิลทั้งหมด</h3>
-              <input type="text" id="bill-search" class="input-sm" placeholder="ค้นหาชื่อ / บ้านเลขที่..." />
-            </div>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>เลขที่บิล</th>
-                    <th>ชื่อผู้ใช้น้ำ</th>
-                    <th>หน่วย</th>
-                    <th>ยอดสุทธิ</th>
-                    <th>สถานะ</th>
-                    <th>ใบเสร็จ / รับชำระ</th>
-                  </tr>
-                </thead>
-                <tbody id="all-bills-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab: เหรัญญิก & ตรวจสอบทางการเงิน -->
-      <section id="tab-treasurer" class="tab-panel hidden">
-        <div class="kpi-grid" id="treasurer-kpis"></div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <h3>💰 บันทึกรายรับ - รายจ่ายกองทุนประปา</h3>
-            </div>
-            <form id="ledger-form">
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="ledger-type">ประเภทรายการ</label>
-                  <select id="ledger-type" required>
-                    <option value="income">รายรับอื่น ๆ (เช่น ค่าติดตั้งมิเตอร์)</option>
-                    <option value="expense">รายจ่าย (เช่น ค่าไฟฟ้าสูบน้ำ, ซ่อมท่อ)</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="ledger-date">วันที่ทำรายการ</label>
-                  <input type="date" id="ledger-date" required />
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="ledger-desc">รายละเอียดรายการ</label>
-                <input type="text" id="ledger-desc" placeholder="เช่น ค่าไฟฟ้าสถานีสูบน้ำ ประจำเดือน" required />
-              </div>
-              <div class="form-group">
-                <label for="ledger-amount">จำนวนเงิน (บาท)</label>
-                <input type="number" id="ledger-amount" step="0.01" min="0.01" required />
-              </div>
-              <button type="submit" class="btn btn-primary btn-block">บันทึกลงสมุดบัญชี</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h3>🧮 ระบบกระทบยอดเงินสดและบัญชีธนาคาร (Cash Reconciliation)</h3>
-            </div>
-            <form id="reconcile-form">
-              <div class="form-group">
-                <label>ยอดคงเหลือตามบัญชีระบบ (System Balance)</label>
-                <input type="text" id="rec-system-balance" readonly />
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="rec-cash">เงินสดในมือที่ตรวจนับได้จริง (บาท)</label>
-                  <input type="number" id="rec-cash" step="0.01" min="0" value="0" required />
-                </div>
-                <div class="form-group">
-                  <label for="rec-bank">ยอดเงินฝากบัญชีธนาคาร (บาท)</label>
-                  <input type="number" id="rec-bank" step="0.01" min="0" value="0" required />
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="rec-note">หมายเหตุการตรวจสอบ</label>
-                <input type="text" id="rec-note" placeholder="ระบุผลการตรวจนับ หรือสาเหตุผลต่าง (ถ้ามี)" />
-              </div>
-              <div id="rec-diff-box" class="preview-box">
-                ผลต่าง (ยอดนับจริง - ยอดระบบ): <strong id="rec-diff-val">0.00</strong> บาท
-              </div>
-              <button type="submit" class="btn btn-secondary btn-block">ยืนยันผลการกระทบยอด</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h3>📒 สมุดบัญชีรายรับ - รายจ่าย และประวัติการตรวจสอบ</h3>
-          </div>
-          <div class="table-responsive">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>วันที่</th>
-                  <th>ประเภท</th>
-                  <th>รายละเอียด</th>
-                  <th>รายรับ (+)</th>
-                  <th>รายจ่าย (-)</th>
-                  <th>ผู้บันทึก</th>
-                </tr>
-              </thead>
-              <tbody id="ledger-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab: สมาชิกผู้ใช้น้ำ -->
-      <section id="tab-members" class="tab-panel hidden">
-        <div class="card">
-          <div class="card-header">
-            <h3>🏘️ ทะเบียนสมาชิกผู้ใช้น้ำประปา</h3>
-          </div>
-          <form id="member-form" class="inline-form">
-            <input type="text" id="mem-name" placeholder="ชื่อ-นามสกุล" required />
-            <input type="text" id="mem-house" placeholder="บ้านเลขที่" required />
-            <input type="text" id="mem-meter-no" placeholder="เลขที่มิเตอร์" required />
-            <input type="number" id="mem-init-unit" placeholder="หน่วยเริ่มต้น" min="0" value="0" required />
-            <button type="submit" class="btn btn-primary">+ เพิ่มสมาชิก</button>
-          </form>
-          <div class="table-responsive" style="margin-top: 1rem;">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>รหัสสมาชิก</th>
-                  <th>ชื่อ-นามสกุล</th>
-                  <th>บ้านเลขที่</th>
-                  <th>เลขที่มิเตอร์</th>
-                  <th>หน่วยล่าสุด</th>
-                </tr>
-              </thead>
-              <tbody id="members-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab: ตั้งค่าธีม & ความปลอดภัย -->
-      <section id="tab-settings" class="tab-panel hidden">
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <h3>🎨 ปรับแต่งธีมสีเว็บไซต์และอัตราค่าน้ำ</h3>
-            </div>
-            <form id="theme-settings-form">
-              <div class="form-group">
-                <label for="theme-preset">ชุดธีมสีสำเร็จรูป</label>
-                <select id="theme-preset">
-                  <option value="teal">เขียวน้ำทะเล (ค่าเริ่มต้น)</option>
-                  <option value="blue">ฟ้าน้ำใส (Royal Water Blue)</option>
-                  <option value="emerald">เขียวมรกต (Emerald Village)</option>
-                  <option value="slate">เทาเข้มสุขุม (Modern Slate)</option>
-                </select>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="custom-primary">สีหลัก (Primary Color)</label>
-                  <input type="color" id="custom-primary" value="#0f766e" />
-                </div>
-                <div class="form-group">
-                  <label for="custom-accent">สีเน้น (Accent Color)</label>
-                  <input type="color" id="custom-accent" value="#0284c7" />
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="setting-rate">อัตราค่าน้ำ (บาท/หน่วย)</label>
-                  <input type="number" id="setting-rate" step="0.5" min="1" value="8" />
-                </div>
-                <div class="form-group">
-                  <label for="setting-service-fee">ค่ารักษามิเตอร์ (บาท/เดือน)</label>
-                  <input type="number" id="setting-service-fee" step="1" min="0" value="10" />
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary btn-block">บันทึกการตั้งค่าธีมและอัตราค่าน้ำ</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h3>🔐 ระบบความปลอดภัยและการสำรองข้อมูลเข้ารหัส</h3>
-            </div>
-            <p class="muted-text">
-              ข้อมูลทั้งหมดในเบราว์เซอร์ถูกเข้ารหัสด้วย <strong>AES-GCM 256-bit</strong> ผ่าน Web Crypto API และตรวจสอบความถูกต้องของรหัสผ่านด้วย <strong>SHA-256</strong>
-            </p>
-            <div class="security-actions">
-              <button id="btn-export-encrypted" class="btn btn-secondary btn-block">⬇️ ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส (.enc.json)</button>
-              <button id="btn-reset-demo" class="btn btn-danger btn-block">⚠️ รีเซ็ตข้อมูลเริ่มต้นระบบ</button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
+      <main id="workspace-content" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6"></main>
+    </div>
   </div>
 
-  <!-- Modal ใบเสร็จรับเงินทางการ -->
-  <div id="receipt-modal" class="modal hidden">
-    <div class="modal-content receipt-paper" id="receipt-printable">
-      <div class="receipt-header">
-        <h2>ใบเสร็จรับเงิน / ใบแจ้งค่าน้ำประปา</h2>
-        <p>กิจการประปาหมู่บ้านสะเดาพัฒนา</p>
-      </div>
-      <div id="receipt-body" class="receipt-body"></div>
-      <div class="receipt-footer no-print">
-        <button id="btn-print-receipt" class="btn btn-primary">🖨️ พิมพ์ใบเสร็จ</button>
-        <button id="btn-close-receipt" class="btn btn-outline">ปิดหน้าต่าง</button>
-      </div>
-    </div>
+  <!-- 3. GLOBAL MODAL -->
+  <div id="global-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div id="global-modal-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-auto"></div>
   </div>
 
   <script src="crypto.js"></script>

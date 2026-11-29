@@ -1,5 +1,5 @@
 // *** นำ URL จากการ Deploy Google Apps Script มาใส่ที่นี่ ***
-const API_URL = 'https://script.google.com/macros/s/AKfycbxjML9ageAkp2BuO77yUE3Ka5KL7hOkLNzCTd5MYHCtOkt6ZHcEyL8X_0SUeIOk-Z6jUA/exec';
+const API_URL = 'AKfycbxjML9ageAkp2BuO77yUE3Ka5KL7hOkLNzCTd5MYHCtOkt6ZHcEyL8X_0SUeIOk-Z6jUA';
 const CACHE_KEY = 'village_water_cache_v4';
 
 if ('serviceWorker' in navigator) {
