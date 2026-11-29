@@ -2,43 +2,69 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>เข้าสู่ระบบ - ระบบประปาหมู่บ้าน</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ประปาหมู่บ้าน">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="./assets/css/style.css">
 </head>
-<body class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-blue-900 via-blue-800 to-cyan-700">
-  <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md">
+<body class="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-blue-900 to-cyan-800">
+  <div class="bg-white p-7 md:p-8 rounded-2xl shadow-2xl w-full max-w-md">
     <div class="text-center mb-6">
       <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-inner">💧</div>
       <h1 class="text-2xl font-bold text-slate-800">ระบบบริหารจัดการประปาหมู่บ้าน</h1>
-      <p class="text-sm text-slate-500 mt-1">เข้าสู่ระบบสำหรับ Admin / พนักงานออกบิล / ลูกบ้าน</p>
+      <p class="text-xs md:text-sm text-slate-500 mt-1">เข้าสู่ระบบสำหรับ Admin / พนักงานออกบิล / ลูกบ้าน</p>
     </div>
 
     <form id="login-form" class="space-y-4">
       <div>
         <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username) หรือ บ้านเลขที่</label>
         <input type="text" id="username" required placeholder="เช่น admin หรือ 99/1"
-          class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          class="w-full border border-slate-300 rounded-xl px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
       </div>
       <div>
         <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน (Password)</label>
         <input type="password" id="password" required placeholder="••••••••"
-          class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          class="w-full border border-slate-300 rounded-xl px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
       </div>
       <button type="submit"
-        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg shadow transition">
+        class="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold py-3 rounded-xl shadow-lg shadow-blue-600/30 transition">
         เข้าสู่ระบบ (Login)
       </button>
     </form>
 
-    <div class="mt-6 pt-4 border-t text-xs text-slate-400 text-center">
+    <!-- PWA Install Banner (Android + iOS) -->
+    <div id="pwa-install-banner" class="hidden mt-5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <p class="font-bold">📲 ติดตั้งเป็นแอปบนมือถือ (PWA)</p>
+          <p class="text-blue-700 mt-0.5">เปิดใช้งานเต็มจอจากหน้าจอหลักได้ทันที</p>
+        </div>
+        <button id="btn-android-install" onclick="triggerAndroidInstall()"
+          class="bg-blue-600 text-white px-3 py-2 rounded-lg font-semibold shrink-0 shadow">
+          ติดตั้งแอป
+        </button>
+      </div>
+      <p id="ios-install-guide" class="hidden mt-2 pt-2 border-t border-blue-200 text-blue-800">
+        <b>สำหรับ iPhone / iPad (Safari):</b> แตะปุ่ม <b>แชร์ (Share ⬆️)</b> ด้านล่าง แล้วเลือก <b>"เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)</b>
+      </p>
+    </div>
+
+    <div class="mt-5 pt-4 border-t text-xs text-slate-400 text-center">
       * ลูกบ้านใช้ <b>บ้านเลขที่</b> เป็นชื่อผู้ใช้งานในการเข้าสู่ระบบ
     </div>
   </div>
 
   <script src="assets/js/config.js"></script>
   <script>
+    initPwaInstallHelper();
     const existing = getCurrentUser();
     if (existing) redirectByRole(existing.role);
 

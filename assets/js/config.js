@@ -1,6 +1,49 @@
 // *** นำ URL จากการ Deploy Google Apps Script มาใส่ที่นี่ ***
-const API_URL = 'https://script.google.com/macros/s/AKfycbxcVpDXdAB2s730RgCwj1yTIjnv_WxQrFimuJOIHqSW16bd-g5ZL8YeE7EAnebMPZjucQ/exec';
-const CACHE_KEY = 'village_water_cache_v2';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz3LdOuSh-5GX_PXTWgxR8jPyfvI-CNc_glo4zsx6gERo_4-d_7Y-7RlBTf5adRim3Arg/exec';
+const CACHE_KEY = 'village_water_cache_v3';
+
+// ลงทะเบียน PWA Service Worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const isSub = window.location.pathname.includes('/admin/') ||
+      window.location.pathname.includes('/staff/') ||
+      window.location.pathname.includes('/member/');
+    navigator.serviceWorker.register(isSub ? '../sw.js' : './sw.js').catch(() => { });
+  });
+}
+
+// ตรวจสอบและแสดงปุ่มติดตั้งแอป PWA (รองรับทั้ง Android Chrome และ iOS Safari)
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.remove('hidden');
+});
+
+function initPwaInstallHelper() {
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (isStandalone) return;
+
+  const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+  const banner = document.getElementById('pwa-install-banner');
+  const iosGuide = document.getElementById('ios-install-guide');
+  if (isIos && banner && iosGuide) {
+    banner.classList.remove('hidden');
+    iosGuide.classList.remove('hidden');
+    const androidBtn = document.getElementById('btn-android-install');
+    if (androidBtn) androidBtn.classList.add('hidden');
+  }
+}
+
+async function triggerAndroidInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  const banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.add('hidden');
+}
 
 function toggleLoader(show, text = 'กำลังประมวลผล...') {
   let loader = document.getElementById('global-loader');
@@ -20,7 +63,6 @@ function toggleLoader(show, text = 'กำลังประมวลผล...')
   loader.classList.toggle('hidden', !show);
 }
 
-// เรียก API พร้อมระบบ Cache อัจฉริยะ (แสดงข้อมูลทันที ไม่ต้องรอหมุนนาน)
 async function apiCall(action, payload = {}, options = { showLoader: true, silent: false }) {
   if (options.showLoader && !options.silent) toggleLoader(true);
   try {
@@ -31,9 +73,9 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
     const data = await res.json();
     if (options.showLoader && !options.silent) toggleLoader(false);
 
-    // ถ้ามีการแก้ไขข้อมูล ให้ล้าง Cache เก่าเพื่อให้รอบถัดไปได้ข้อมูลล่าสุดเสมอ
     if (['saveUser', 'deleteUser', 'saveBank', 'saveVillage', 'saveRates', 'saveBill', 'deleteBill', 'payBill', 'approveBill'].includes(action)) {
       localStorage.removeItem(CACHE_KEY);
+      sessionStorage.removeItem(CACHE_KEY);
     }
     return data;
   } catch (err) {
@@ -46,7 +88,6 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
   }
 }
 
-// ดึงข้อมูลแบบ Instant-Load (แสดงผลจาก Cache ทันที 0ms แล้วอัปเดตข้อมูลใหม่เบื้องหลัง)
 async function fetchAppDataFast(onDataReady) {
   const cachedRaw = sessionStorage.getItem(CACHE_KEY) || localStorage.getItem(CACHE_KEY);
   let hasCache = false;
@@ -56,18 +97,17 @@ async function fetchAppDataFast(onDataReady) {
       const cached = JSON.parse(cachedRaw);
       if (cached && cached.status === 'success') {
         hasCache = true;
-        onDataReady(cached, true); // แสดงผลทันทีจาก Cache
+        onDataReady(cached, true);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
-  // ดึงข้อมูลสดจาก Google Sheet เบื้องหลัง (ถ้าไม่มี Cache ให้แสดง Loader)
   const fresh = await apiCall('getAllData', {}, { showLoader: !hasCache, silent: hasCache });
   if (fresh && fresh.status === 'success') {
     const serialized = JSON.stringify(fresh);
     sessionStorage.setItem(CACHE_KEY, serialized);
     localStorage.setItem(CACHE_KEY, serialized);
-    onDataReady(fresh, false); // อัปเดตหน้าจอด้วยข้อมูลล่าสุด
+    onDataReady(fresh, false);
   }
 }
 
@@ -97,15 +137,22 @@ function redirectByRole(role) {
 }
 
 function logout() {
+  if (!confirm('ต้องการออกจากระบบใช่หรือไม่?')) return;
   localStorage.removeItem('village_water_user');
   localStorage.removeItem(CACHE_KEY);
   sessionStorage.removeItem(CACHE_KEY);
   const isSubfolder = window.location.pathname.includes('/admin/') ||
-                      window.location.pathname.includes('/staff/') ||
-                      window.location.pathname.includes('/member/');
+    window.location.pathname.includes('/staff/') ||
+    window.location.pathname.includes('/member/');
   window.location.href = isSubfolder ? '../index.html' : 'index.html';
 }
 
 function formatCurrency(num) {
   return parseFloat(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function toggleMobileDrawer(show) {
+  const drawer = document.getElementById('mobile-more-drawer');
+  if (!drawer) return;
+  drawer.classList.toggle('hidden', !show);
 }

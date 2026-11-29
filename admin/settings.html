@@ -2,75 +2,128 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>ตั้งค่าระบบ - Admin ประปาหมู่บ้าน</title>
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ประปาหมู่บ้าน">
+  <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
-<body class="min-h-screen flex flex-col md:flex-row">
-  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 no-print">
+<body class="min-h-screen flex flex-col md:flex-row has-bottom-nav">
+  <!-- Mobile Top App Bar -->
+  <header class="md:hidden mobile-top-bar bg-slate-900/95 text-white px-4 py-3 flex justify-between items-center shadow no-print">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">💧</span>
+      <div>
+        <h2 class="text-sm font-bold leading-tight">ตั้งค่าระบบ</h2>
+        <p id="admin-profile-mobile" class="text-[11px] text-slate-400">ผู้ดูแลระบบ</p>
+      </div>
+    </div>
+    <button onclick="logout()" class="bg-red-600/90 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">ออก</button>
+  </header>
+
+  <!-- Desktop Sidebar (Grouped by Category) -->
+  <aside class="hidden md:flex md:w-64 bg-slate-900 text-slate-200 flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
-      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ประปาหมู่บ้าน</h2>
       <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
     </div>
-    <nav class="flex-1 p-3 space-y-1">
-      <a href="dashboard.html" class="sidebar-link ">📊 หน้าหลัก (Dashboard)</a>
-<a href="bills.html" class="sidebar-link ">🧾 บิลทั้งหมด / รอชำระ / ชำระแล้ว</a>
-<a href="history.html" class="sidebar-link ">🕒 ประวัติการชำระเงิน</a>
-<a href="residents.html" class="sidebar-link ">🏠 ข้อมูลลูกบ้าน</a>
-<a href="staff.html" class="sidebar-link ">👔 ข้อมูลกรรมการ / พนักงาน</a>
-<a href="settings.html" class="sidebar-link active">⚙️ ธนาคาร / หมู่บ้าน / เรทค่าน้ำ</a>
+    <nav class="flex-1 p-3 space-y-0.5 overflow-y-auto">
+      <div class="nav-section-label">ภาพรวมและการเงิน</div>
+<a href="dashboard.html" class="sidebar-link "><span>📊</span><span>หน้าหลัก (Dashboard)</span></a>
+<a href="bills.html" class="sidebar-link "><span>🧾</span><span>จัดการบิล / ใบเสร็จ</span></a>
+<a href="history.html" class="sidebar-link "><span>🕒</span><span>ประวัติการชำระเงิน</span></a>
+<div class="nav-section-label">ฐานข้อมูลผู้ใช้งาน</div>
+<a href="residents.html" class="sidebar-link "><span>🏠</span><span>ข้อมูลลูกบ้าน</span></a>
+<a href="staff.html" class="sidebar-link "><span>👔</span><span>กรรมการ / พนักงาน</span></a>
+<div class="nav-section-label">ตั้งค่าระบบ</div>
+<a href="settings.html" class="sidebar-link active"><span>⚙️</span><span>หมู่บ้าน / ธนาคาร / เรทน้ำ</span></a>
+
     </nav>
     <div class="p-4 border-t border-slate-800">
-      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-xl text-sm font-medium transition">ออกจากระบบ</button>
     </div>
   </aside>
 
-  <main class="flex-1 p-6 overflow-y-auto">
+  <!-- Main Workspace -->
+  <main class="flex-1 p-4 md:p-6 overflow-y-auto">
     
-<h1 class="text-2xl font-bold mb-6">ตั้งค่าข้อมูลหมู่บ้าน / ธนาคาร / เรทค่าน้ำ-ค่าบริการ</h1>
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-  <!-- Village -->
-  <form id="form-village" class="bg-white p-6 rounded-xl shadow-sm space-y-3 text-sm">
+<h1 class="text-xl md:text-2xl font-bold mb-5">ตั้งค่าหมู่บ้าน / ธนาคาร / เรทค่าน้ำ</h1>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+  <form id="form-village" class="bg-white p-5 rounded-xl shadow-sm space-y-3 text-sm">
     <h3 class="font-bold text-base border-b pb-2">1. ข้อมูลหมู่บ้าน</h3>
-    <div><label>ชื่อหมู่บ้าน</label><input type="text" id="v-name" required class="w-full border rounded p-2"></div>
-    <div><label>เบอร์โทรศัพท์</label><input type="text" id="v-phone" class="w-full border rounded p-2"></div>
-    <div><label>ที่อยู่</label><textarea id="v-addr" rows="3" class="w-full border rounded p-2"></textarea></div>
-    <div><label>หัวบิล / หมายเหตุท้ายบิล</label><input type="text" id="v-header" class="w-full border rounded p-2"></div>
-    <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded font-medium">บันทึกข้อมูลหมู่บ้าน</button>
+    <div><label>ชื่อหมู่บ้าน</label><input type="text" id="v-name" required class="w-full border rounded-lg p-2"></div>
+    <div><label>เบอร์โทรศัพท์</label><input type="text" id="v-phone" class="w-full border rounded-lg p-2"></div>
+    <div><label>ที่อยู่</label><textarea id="v-addr" rows="2" class="w-full border rounded-lg p-2"></textarea></div>
+    <div><label>หัวบิล / หมายเหตุท้ายบิล</label><input type="text" id="v-header" class="w-full border rounded-lg p-2"></div>
+    <button type="submit" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-medium">บันทึกข้อมูลหมู่บ้าน</button>
   </form>
 
-  <!-- Bank -->
-  <form id="form-bank" class="bg-white p-6 rounded-xl shadow-sm space-y-3 text-sm">
-    <h3 class="font-bold text-base border-b pb-2">2. ข้อมูลธนาคาร / QR Code รับเงิน</h3>
-    <div><label>ชื่อธนาคาร</label><input type="text" id="b-name" required class="w-full border rounded p-2"></div>
-    <div><label>ชื่อบัญชี</label><input type="text" id="b-accname" required class="w-full border rounded p-2"></div>
-    <div><label>เลขที่บัญชี</label><input type="text" id="b-accno" required class="w-full border rounded p-2"></div>
-    <div><label>ลิงก์รูปภาพ QR Code (หรืออัปโหลดด้านล่าง)</label><input type="text" id="b-qr" class="w-full border rounded p-2"></div>
+  <form id="form-bank" class="bg-white p-5 rounded-xl shadow-sm space-y-3 text-sm">
+    <h3 class="font-bold text-base border-b pb-2">2. ธนาคาร / QR Code</h3>
+    <div><label>ชื่อธนาคาร</label><input type="text" id="b-name" required class="w-full border rounded-lg p-2"></div>
+    <div><label>ชื่อบัญชี</label><input type="text" id="b-accname" required class="w-full border rounded-lg p-2"></div>
+    <div><label>เลขที่บัญชี</label><input type="text" id="b-accno" required class="w-full border rounded-lg p-2"></div>
+    <div><label>ลิงก์ QR Code (หรืออัปโหลด)</label><input type="text" id="b-qr" class="w-full border rounded-lg p-2"></div>
     <div><input type="file" id="b-qr-file" accept="image/*" class="text-xs"></div>
     <div id="qr-preview" class="text-center"></div>
-    <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded font-medium">บันทึกข้อมูลธนาคาร</button>
+    <button type="submit" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-medium">บันทึกข้อมูลธนาคาร</button>
   </form>
 
-  <!-- Rates -->
-  <form id="form-rates" class="bg-white p-6 rounded-xl shadow-sm space-y-3 text-sm">
-    <h3 class="font-bold text-base border-b pb-2">3. เรทค่าน้ำ - ค่าบริการ - VAT</h3>
-    <div><label>ค่าน้ำต่อหน่วย (บาท/หน่วย)</label><input type="number" step="0.01" id="rt-unit" required class="w-full border rounded p-2"></div>
-    <div><label>ค่าบริการรายเดือน (บาท)</label><input type="number" step="0.01" id="rt-service" required class="w-full border rounded p-2"></div>
-    <div><label>ค่ารักษามิเตอร์ (บาท)</label><input type="number" step="0.01" id="rt-meter" value="0" class="w-full border rounded p-2"></div>
-    <div><label>ภาษีมูลค่าเพิ่ม VAT (%)</label><input type="number" step="0.01" id="rt-vat" required class="w-full border rounded p-2"></div>
-    <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded font-medium">บันทึกเรทค่าน้ำ</button>
+  <form id="form-rates" class="bg-white p-5 rounded-xl shadow-sm space-y-3 text-sm">
+    <h3 class="font-bold text-base border-b pb-2">3. เรทค่าน้ำ - ค่าบริการ</h3>
+    <div><label>ค่าน้ำต่อหน่วย (บาท/หน่วย)</label><input type="number" step="0.01" id="rt-unit" required class="w-full border rounded-lg p-2"></div>
+    <div><label>ค่าบริการรายเดือน (บาท)</label><input type="number" step="0.01" id="rt-service" required class="w-full border rounded-lg p-2"></div>
+    <div><label>ค่ารักษามิเตอร์ (บาท)</label><input type="number" step="0.01" id="rt-meter" value="0" class="w-full border rounded-lg p-2"></div>
+    <div><label>ภาษีมูลค่าเพิ่ม VAT (%)</label><input type="number" step="0.01" id="rt-vat" required class="w-full border rounded-lg p-2"></div>
+    <button type="submit" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-medium">บันทึกเรทค่าน้ำ</button>
   </form>
 </div>
 
   </main>
 
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
+    <a href="dashboard.html" class="bottom-nav-item "><span class="nav-icon">📊</span><span>ภาพรวม</span></a>
+<a href="bills.html" class="bottom-nav-item "><span class="nav-icon">🧾</span><span>บิลค่าน้ำ</span></a>
+<a href="history.html" class="bottom-nav-item "><span class="nav-icon">🕒</span><span>ประวัติชำระ</span></a>
+<a href="residents.html" class="bottom-nav-item "><span class="nav-icon">🏠</span><span>ลูกบ้าน</span></a>
+<button onclick="toggleMobileDrawer(true)" class="bottom-nav-item active"><span class="nav-icon">☰</span><span>เพิ่มเติม</span></button>
+  </nav>
+
+  <!-- Mobile "More" Drawer (Staff, Settings, Logout) -->
+  <div id="mobile-more-drawer" class="fixed inset-0 bg-black/50 z-50 hidden flex-col justify-end md:hidden no-print" onclick="if(event.target===this) toggleMobileDrawer(false)">
+    <div class="bg-white rounded-t-2xl p-5 space-y-2 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-3 mb-2">
+        <span class="font-bold text-slate-800">เมนูจัดการระบบเพิ่มเติม</span>
+        <button onclick="toggleMobileDrawer(false)" class="text-slate-400 text-xl px-2">✕</button>
+      </div>
+      <a href="staff.html" class="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-100 text-sm font-medium ">
+        <span class="text-lg">👔</span><span>ข้อมูลกรรมการ / พนักงานออกบิล</span>
+      </a>
+      <a href="settings.html" class="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-100 text-sm font-medium bg-blue-50 text-blue-700">
+        <span class="text-lg">⚙️</span><span>ตั้งค่าหมู่บ้าน / ธนาคาร / เรทค่าน้ำ</span>
+      </a>
+      <button onclick="logout()" class="w-full mt-2 flex items-center justify-center gap-2 p-3 rounded-xl bg-red-50 text-red-600 font-semibold text-sm">
+        <span>🚪</span><span>ออกจากระบบ</span>
+      </button>
+    </div>
+  </div>
+
   <script src="../assets/js/config.js"></script>
   <script>
     const currentUser = requireAuth(['admin']);
     if (currentUser) {
-      document.getElementById('admin-profile').innerText = currentUser.full_name + ' (ผู้ดูแลระบบ)';
+      const elDesk = document.getElementById('admin-profile');
+      const elMob = document.getElementById('admin-profile-mobile');
+      if (elDesk) elDesk.innerText = currentUser.full_name + ' (Admin)';
+      if (elMob) elMob.innerText = currentUser.full_name;
     }
   </script>
   
@@ -87,7 +140,7 @@
     document.getElementById('b-accname').value = b.account_name || '';
     document.getElementById('b-accno').value = b.account_no || '';
     document.getElementById('b-qr').value = b.qr_url || '';
-    if (b.qr_url) document.getElementById('qr-preview').innerHTML = `<img src="${b.qr_url}" class="w-32 h-32 mx-auto border rounded">`;
+    if (b.qr_url) document.getElementById('qr-preview').innerHTML = `<img src="${b.qr_url}" class="w-28 h-28 mx-auto border rounded">`;
 
     const r = res.rates || {};
     document.getElementById('rt-unit').value = r.price_per_unit || 0;
@@ -97,8 +150,7 @@
   });
 
   document.getElementById('b-qr-file').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
@@ -109,7 +161,7 @@
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         const b64 = canvas.toDataURL('image/jpeg', 0.7);
         document.getElementById('b-qr').value = b64;
-        document.getElementById('qr-preview').innerHTML = `<img src="${b64}" class="w-32 h-32 mx-auto border rounded">`;
+        document.getElementById('qr-preview').innerHTML = `<img src="${b64}" class="w-28 h-28 mx-auto border rounded">`;
       };
       img.src = ev.target.result;
     };
@@ -118,36 +170,17 @@
 
   document.getElementById('form-village').addEventListener('submit', async (e) => {
     e.preventDefault();
-    await apiCall('saveVillage', { data: {
-      village_name: document.getElementById('v-name').value,
-      phone: document.getElementById('v-phone').value,
-      address: document.getElementById('v-addr').value,
-      bill_header: document.getElementById('v-header').value
-    }});
+    await apiCall('saveVillage', { data: { village_name: document.getElementById('v-name').value, phone: document.getElementById('v-phone').value, address: document.getElementById('v-addr').value, bill_header: document.getElementById('v-header').value }});
     alert('บันทึกข้อมูลหมู่บ้านสำเร็จ');
   });
-
   document.getElementById('form-bank').addEventListener('submit', async (e) => {
     e.preventDefault();
-    await apiCall('saveBank', { data: {
-      bank_id: 'B01',
-      bank_name: document.getElementById('b-name').value,
-      account_name: document.getElementById('b-accname').value,
-      account_no: document.getElementById('b-accno').value,
-      qr_url: document.getElementById('b-qr').value
-    }});
+    await apiCall('saveBank', { data: { bank_id: 'B01', bank_name: document.getElementById('b-name').value, account_name: document.getElementById('b-accname').value, account_no: document.getElementById('b-accno').value, qr_url: document.getElementById('b-qr').value }});
     alert('บันทึกข้อมูลธนาคารสำเร็จ');
   });
-
   document.getElementById('form-rates').addEventListener('submit', async (e) => {
     e.preventDefault();
-    await apiCall('saveRates', { data: {
-      rate_id: 'R01',
-      price_per_unit: document.getElementById('rt-unit').value,
-      service_fee: document.getElementById('rt-service').value,
-      meter_fee: document.getElementById('rt-meter').value,
-      vat_percent: document.getElementById('rt-vat').value
-    }});
+    await apiCall('saveRates', { data: { rate_id: 'R01', price_per_unit: document.getElementById('rt-unit').value, service_fee: document.getElementById('rt-service').value, meter_fee: document.getElementById('rt-meter').value, vat_percent: document.getElementById('rt-vat').value }});
     alert('บันทึกเรทค่าน้ำสำเร็จ');
   });
 </script>

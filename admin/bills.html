@@ -2,52 +2,76 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>จัดการบิลทั้งหมด - Admin ประปาหมู่บ้าน</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>จัดการบิลค่าน้ำ - Admin ประปาหมู่บ้าน</title>
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ประปาหมู่บ้าน">
+  <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
-<body class="min-h-screen flex flex-col md:flex-row">
-  <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 no-print">
+<body class="min-h-screen flex flex-col md:flex-row has-bottom-nav">
+  <!-- Mobile Top App Bar -->
+  <header class="md:hidden mobile-top-bar bg-slate-900/95 text-white px-4 py-3 flex justify-between items-center shadow no-print">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">💧</span>
+      <div>
+        <h2 class="text-sm font-bold leading-tight">จัดการบิลค่าน้ำ</h2>
+        <p id="admin-profile-mobile" class="text-[11px] text-slate-400">ผู้ดูแลระบบ</p>
+      </div>
+    </div>
+    <button onclick="logout()" class="bg-red-600/90 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">ออก</button>
+  </header>
+
+  <!-- Desktop Sidebar (Grouped by Category) -->
+  <aside class="hidden md:flex md:w-64 bg-slate-900 text-slate-200 flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
-      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ระบบประปา (ADMIN)</h2>
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ประปาหมู่บ้าน</h2>
       <p id="admin-profile" class="text-xs text-slate-400 mt-1"></p>
     </div>
-    <nav class="flex-1 p-3 space-y-1">
-      <a href="dashboard.html" class="sidebar-link ">📊 หน้าหลัก (Dashboard)</a>
-<a href="bills.html" class="sidebar-link active">🧾 บิลทั้งหมด / รอชำระ / ชำระแล้ว</a>
-<a href="history.html" class="sidebar-link ">🕒 ประวัติการชำระเงิน</a>
-<a href="residents.html" class="sidebar-link ">🏠 ข้อมูลลูกบ้าน</a>
-<a href="staff.html" class="sidebar-link ">👔 ข้อมูลกรรมการ / พนักงาน</a>
-<a href="settings.html" class="sidebar-link ">⚙️ ธนาคาร / หมู่บ้าน / เรทค่าน้ำ</a>
+    <nav class="flex-1 p-3 space-y-0.5 overflow-y-auto">
+      <div class="nav-section-label">ภาพรวมและการเงิน</div>
+<a href="dashboard.html" class="sidebar-link "><span>📊</span><span>หน้าหลัก (Dashboard)</span></a>
+<a href="bills.html" class="sidebar-link active"><span>🧾</span><span>จัดการบิล / ใบเสร็จ</span></a>
+<a href="history.html" class="sidebar-link "><span>🕒</span><span>ประวัติการชำระเงิน</span></a>
+<div class="nav-section-label">ฐานข้อมูลผู้ใช้งาน</div>
+<a href="residents.html" class="sidebar-link "><span>🏠</span><span>ข้อมูลลูกบ้าน</span></a>
+<a href="staff.html" class="sidebar-link "><span>👔</span><span>กรรมการ / พนักงาน</span></a>
+<div class="nav-section-label">ตั้งค่าระบบ</div>
+<a href="settings.html" class="sidebar-link "><span>⚙️</span><span>หมู่บ้าน / ธนาคาร / เรทน้ำ</span></a>
+
     </nav>
     <div class="p-4 border-t border-slate-800">
-      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+      <button onclick="logout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-xl text-sm font-medium transition">ออกจากระบบ</button>
     </div>
   </aside>
 
-  <main class="flex-1 p-6 overflow-y-auto">
+  <!-- Main Workspace -->
+  <main class="flex-1 p-4 md:p-6 overflow-y-auto">
     
-<div class="flex flex-wrap justify-between items-center mb-6 gap-4 no-print">
-  <h1 class="text-2xl font-bold">จัดการบิลค่าน้ำ (ทั้งหมด / รอชำระเงิน / ชำระเงินแล้ว)</h1>
-  <div class="flex gap-2">
-    <button onclick="setTab('ALL')" id="tab-ALL" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium">บิลทั้งหมด</button>
-    <button onclick="setTab('UNPAID')" id="tab-UNPAID" class="px-4 py-2 rounded-lg bg-white border text-sm font-medium">รายการรอชำระเงิน</button>
-    <button onclick="setTab('PAID')" id="tab-PAID" class="px-4 py-2 rounded-lg bg-white border text-sm font-medium">รายการชำระเงินแล้ว</button>
+<div class="flex flex-wrap justify-between items-center mb-5 gap-3 no-print">
+  <h1 class="text-xl md:text-2xl font-bold">จัดการบิลค่าน้ำ</h1>
+  <div class="flex bg-slate-200 p-1 rounded-xl text-xs md:text-sm w-full md:w-auto">
+    <button onclick="setTab('ALL')" id="tab-ALL" class="flex-1 md:flex-none px-3.5 py-2 rounded-lg bg-white text-blue-700 font-semibold shadow-sm">ทั้งหมด</button>
+    <button onclick="setTab('UNPAID')" id="tab-UNPAID" class="flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600 font-medium">รอชำระ</button>
+    <button onclick="setTab('PAID')" id="tab-PAID" class="flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600 font-medium">ชำระแล้ว</button>
   </div>
 </div>
 
 <div class="bg-white rounded-xl shadow-sm overflow-x-auto no-print">
-  <table class="w-full text-left border-collapse text-sm">
+  <table class="w-full text-left border-collapse text-xs md:text-sm">
     <thead>
       <tr class="bg-slate-100 border-b">
-        <th class="p-3">เลขบิล</th>
+        <th class="p-3">รอบบิล</th>
         <th class="p-3">บ้านเลขที่</th>
         <th class="p-3">เจ้าของบ้าน</th>
-        <th class="p-3">รอบบิล</th>
-        <th class="p-3">หน่วยที่ใช้</th>
-        <th class="p-3">ยอดรวม (บาท)</th>
+        <th class="p-3">หน่วย</th>
+        <th class="p-3">ยอดรวม</th>
         <th class="p-3">สถานะ</th>
         <th class="p-3">จัดการ</th>
       </tr>
@@ -56,21 +80,20 @@
   </table>
 </div>
 
-<!-- Modal Edit Bill -->
-<div id="edit-bill-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40 no-print">
-  <div class="bg-white rounded-xl p-6 w-full max-w-md text-sm">
-    <h3 class="text-lg font-bold mb-4">แก้ไขข้อมูลบิล / สถานะการชำระเงิน</h3>
+<div id="edit-bill-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50 no-print">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-md text-sm">
+    <h3 class="text-lg font-bold mb-4">แก้ไขข้อมูลบิล</h3>
     <form id="edit-bill-form" class="space-y-3">
       <input type="hidden" id="eb-id">
-      <div><label>รอบบิล</label><input type="text" id="eb-month" class="w-full border rounded p-2"></div>
+      <div><label>รอบบิล</label><input type="text" id="eb-month" class="w-full border rounded-lg p-2"></div>
       <div class="grid grid-cols-2 gap-2">
-        <div><label>มิเตอร์ครั้งก่อน</label><input type="number" id="eb-prev" class="w-full border rounded p-2"></div>
-        <div><label>มิเตอร์ครั้งนี้</label><input type="number" id="eb-curr" class="w-full border rounded p-2"></div>
+        <div><label>มิเตอร์ครั้งก่อน</label><input type="number" id="eb-prev" class="w-full border rounded-lg p-2"></div>
+        <div><label>มิเตอร์ครั้งนี้</label><input type="number" id="eb-curr" class="w-full border rounded-lg p-2"></div>
       </div>
-      <div><label>ยอดรวม (บาท)</label><input type="number" step="0.01" id="eb-total" class="w-full border rounded p-2"></div>
+      <div><label>ยอดรวม (บาท)</label><input type="number" step="0.01" id="eb-total" class="w-full border rounded-lg p-2"></div>
       <div>
         <label>สถานะบิล</label>
-        <select id="eb-status" class="w-full border rounded p-2">
+        <select id="eb-status" class="w-full border rounded-lg p-2">
           <option value="รอชำระเงิน">รอชำระเงิน</option>
           <option value="รอตรวจสอบ">รอตรวจสอบ</option>
           <option value="ชำระแล้ว">ชำระแล้ว</option>
@@ -78,37 +101,65 @@
       </div>
       <div>
         <label>ช่องทางชำระเงิน</label>
-        <select id="eb-method" class="w-full border rounded p-2">
+        <select id="eb-method" class="w-full border rounded-lg p-2">
           <option value="">- ยังไม่ระบุ -</option>
           <option value="เงินสด">เงินสด</option>
           <option value="โอนเงิน">โอนเงิน</option>
         </select>
       </div>
       <div class="flex justify-end gap-2 pt-3">
-        <button type="button" onclick="closeEditModal()" class="px-4 py-2 border rounded">ยกเลิก</button>
-        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded">บันทึกการแก้ไข</button>
+        <button type="button" onclick="closeEditModal()" class="px-4 py-2 border rounded-lg">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">บันทึก</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Printable Receipt Area -->
 <div id="print-receipt-area" class="hidden print:block p-6 border rounded-lg max-w-lg mx-auto"></div>
 
   </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
+    <a href="dashboard.html" class="bottom-nav-item "><span class="nav-icon">📊</span><span>ภาพรวม</span></a>
+<a href="bills.html" class="bottom-nav-item active"><span class="nav-icon">🧾</span><span>บิลค่าน้ำ</span></a>
+<a href="history.html" class="bottom-nav-item "><span class="nav-icon">🕒</span><span>ประวัติชำระ</span></a>
+<a href="residents.html" class="bottom-nav-item "><span class="nav-icon">🏠</span><span>ลูกบ้าน</span></a>
+<button onclick="toggleMobileDrawer(true)" class="bottom-nav-item "><span class="nav-icon">☰</span><span>เพิ่มเติม</span></button>
+  </nav>
+
+  <!-- Mobile "More" Drawer (Staff, Settings, Logout) -->
+  <div id="mobile-more-drawer" class="fixed inset-0 bg-black/50 z-50 hidden flex-col justify-end md:hidden no-print" onclick="if(event.target===this) toggleMobileDrawer(false)">
+    <div class="bg-white rounded-t-2xl p-5 space-y-2 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-3 mb-2">
+        <span class="font-bold text-slate-800">เมนูจัดการระบบเพิ่มเติม</span>
+        <button onclick="toggleMobileDrawer(false)" class="text-slate-400 text-xl px-2">✕</button>
+      </div>
+      <a href="staff.html" class="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-100 text-sm font-medium ">
+        <span class="text-lg">👔</span><span>ข้อมูลกรรมการ / พนักงานออกบิล</span>
+      </a>
+      <a href="settings.html" class="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-100 text-sm font-medium ">
+        <span class="text-lg">⚙️</span><span>ตั้งค่าหมู่บ้าน / ธนาคาร / เรทค่าน้ำ</span>
+      </a>
+      <button onclick="logout()" class="w-full mt-2 flex items-center justify-center gap-2 p-3 rounded-xl bg-red-50 text-red-600 font-semibold text-sm">
+        <span>🚪</span><span>ออกจากระบบ</span>
+      </button>
+    </div>
+  </div>
 
   <script src="../assets/js/config.js"></script>
   <script>
     const currentUser = requireAuth(['admin']);
     if (currentUser) {
-      document.getElementById('admin-profile').innerText = currentUser.full_name + ' (ผู้ดูแลระบบ)';
+      const elDesk = document.getElementById('admin-profile');
+      const elMob = document.getElementById('admin-profile-mobile');
+      if (elDesk) elDesk.innerText = currentUser.full_name + ' (Admin)';
+      if (elMob) elMob.innerText = currentUser.full_name;
     }
   </script>
   
 <script>
-  let allBills = [], villageInfo = {};
-  let currentTab = 'ALL';
-
+  let allBills = [], villageInfo = {}, currentTab = 'ALL';
   function loadBills() {
     fetchAppDataFast((res) => {
       allBills = res.bills || [];
@@ -116,18 +167,16 @@
       renderTable();
     });
   }
-
   function setTab(tab) {
     currentTab = tab;
     ['ALL', 'UNPAID', 'PAID'].forEach(t => {
       const btn = document.getElementById('tab-' + t);
       btn.className = t === tab
-        ? 'px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium'
-        : 'px-4 py-2 rounded-lg bg-white border text-sm font-medium';
+        ? 'flex-1 md:flex-none px-3.5 py-2 rounded-lg bg-white text-blue-700 font-semibold shadow-sm'
+        : 'flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600 font-medium';
     });
     renderTable();
   }
-
   function renderTable() {
     let filtered = allBills;
     if (currentTab === 'UNPAID') filtered = allBills.filter(b => b.status !== 'ชำระแล้ว');
@@ -138,22 +187,20 @@
                     b.status === 'รอตรวจสอบ' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700';
       return `
         <tr class="border-b hover:bg-slate-50">
-          <td class="p-3 font-mono text-xs">${b.bill_id}</td>
-          <td class="p-3 font-semibold">${b.house_no}</td>
-          <td class="p-3">${b.full_name}</td>
           <td class="p-3">${b.billing_month}</td>
+          <td class="p-3 font-bold">${b.house_no}</td>
+          <td class="p-3">${b.full_name}</td>
           <td class="p-3">${b.units}</td>
           <td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td>
           <td class="p-3"><span class="px-2 py-1 rounded-full text-xs ${badge}">${b.status}</span></td>
-          <td class="p-3 space-x-1">
-            <button onclick="printBill('${b.bill_id}')" class="bg-slate-700 text-white px-2.5 py-1 rounded text-xs">พิมพ์ใบเสร็จ</button>
-            <button onclick="openEditModal('${b.bill_id}')" class="bg-amber-500 text-white px-2.5 py-1 rounded text-xs">แก้ไข</button>
+          <td class="p-3 space-x-1 whitespace-nowrap">
+            <button onclick="printBill('${b.bill_id}')" class="bg-slate-700 text-white px-2.5 py-1 rounded text-xs">พิมพ์</button>
+            <button onclick="openEditModal('${b.bill_id}')" class="bg-amber-500 text-white px-2.5 py-1 rounded text-xs">แก้</button>
             <button onclick="removeBill('${b.bill_id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs">ลบ</button>
           </td>
         </tr>`;
     }).join('');
   }
-
   function printBill(id) {
     const b = allBills.find(x => x.bill_id === id);
     if (!b) return;
@@ -178,7 +225,6 @@
     `;
     window.print();
   }
-
   function openEditModal(id) {
     const b = allBills.find(x => x.bill_id === id);
     document.getElementById('eb-id').value = b.bill_id;
@@ -190,35 +236,23 @@
     document.getElementById('eb-method').value = b.payment_method || '';
     document.getElementById('edit-bill-modal').classList.replace('hidden', 'flex');
   }
-
-  function closeEditModal() {
-    document.getElementById('edit-bill-modal').classList.replace('flex', 'hidden');
-  }
-
+  function closeEditModal() { document.getElementById('edit-bill-modal').classList.replace('flex', 'hidden'); }
   document.getElementById('edit-bill-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const prev = parseFloat(document.getElementById('eb-prev').value || 0);
     const curr = parseFloat(document.getElementById('eb-curr').value || 0);
-    const data = {
+    await apiCall('saveBill', { data: {
       bill_id: document.getElementById('eb-id').value,
       billing_month: document.getElementById('eb-month').value,
-      prev_meter: prev,
-      curr_meter: curr,
-      units: Math.max(0, curr - prev),
+      prev_meter: prev, curr_meter: curr, units: Math.max(0, curr - prev),
       total_amount: document.getElementById('eb-total').value,
       status: document.getElementById('eb-status').value,
       payment_method: document.getElementById('eb-method').value
-    };
-    await apiCall('saveBill', { data });
-    closeEditModal();
-    loadBills();
+    }});
+    closeEditModal(); loadBills();
   });
-
   async function removeBill(id) {
-    if (confirm('ต้องการลบบิลนี้ใช่หรือไม่?')) {
-      await apiCall('deleteBill', { id });
-      loadBills();
-    }
+    if (confirm('ต้องการลบบิลนี้ใช่หรือไม่?')) { await apiCall('deleteBill', { id }); loadBills(); }
   }
   loadBills();
 </script>

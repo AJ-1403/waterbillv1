@@ -2,109 +2,144 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>หน้าหลักลูกบ้าน - ระบบประปาหมู่บ้าน</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ระบบประปาหมู่บ้าน - สำหรับลูกบ้าน</title>
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ประปาหมู่บ้าน">
+  <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
-<body class="min-h-screen bg-slate-100">
-  <!-- Top Navbar -->
-  <header class="bg-blue-800 text-white p-4 shadow">
+<body class="min-h-screen bg-slate-100 has-bottom-nav">
+  <!-- Top App Bar -->
+  <header class="mobile-top-bar bg-blue-900/95 text-white px-4 py-3.5 shadow">
     <div class="max-w-5xl mx-auto flex justify-between items-center">
-      <div>
-        <h1 class="font-bold text-lg">💧 ระบบประปาหมู่บ้าน (สำหรับลูกบ้าน)</h1>
-        <p id="member-header-info" class="text-xs text-blue-200"></p>
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">💧</span>
+        <div>
+          <h1 class="font-bold text-base md:text-lg leading-tight">ประปาหมู่บ้าน (ลูกบ้าน)</h1>
+          <p id="member-header-info" class="text-xs text-blue-200"></p>
+        </div>
       </div>
-      <button onclick="logout()" class="bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg text-xs font-medium">ออกจากระบบ</button>
+      <div class="flex items-center gap-3">
+        <!-- Desktop Tab Links -->
+        <div class="hidden md:flex bg-blue-950/60 p-1 rounded-xl text-xs">
+          <button onclick="switchMemberTab('bills')" id="dtab-bills" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">บิล & ชำระเงิน</button>
+          <button onclick="switchMemberTab('scan')" id="dtab-scan" class="px-3.5 py-1.5 rounded-lg text-blue-200 hover:text-white">สแกนมิเตอร์</button>
+          <button onclick="switchMemberTab('history')" id="dtab-history" class="px-3.5 py-1.5 rounded-lg text-blue-200 hover:text-white">กราฟ & ประวัติ 12 เดือน</button>
+        </div>
+        <button onclick="logout()" class="bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg text-xs font-medium">ออกจากระบบ</button>
+      </div>
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
-    <!-- House Info & Unpaid Alert -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-600">
-        <p class="text-xs text-slate-500">ข้อมูลบ้านของฉัน</p>
-        <p id="m-house" class="text-xl font-bold text-slate-800 mt-1">-</p>
-        <p id="m-name" class="text-sm text-slate-600">-</p>
+  <main class="max-w-5xl mx-auto p-4 md:p-6 space-y-5">
+    <!-- Summary Cards (Always visible at top) -->
+    <div class="grid grid-cols-3 gap-2.5 md:gap-4">
+      <div class="bg-white p-3.5 md:p-5 rounded-xl shadow-sm border-l-4 border-blue-600">
+        <p class="text-[11px] md:text-xs text-slate-500">บ้านเลขที่</p>
+        <p id="m-house" class="text-base md:text-xl font-bold text-slate-800 mt-0.5">-</p>
       </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-amber-500">
-        <p class="text-xs text-slate-500">ค่าน้ำที่ต้องชำระ (บาท)</p>
-        <p id="m-unpaid" class="text-2xl font-bold text-amber-600 mt-1">0.00</p>
+      <div class="bg-white p-3.5 md:p-5 rounded-xl shadow-sm border-l-4 border-amber-500">
+        <p class="text-[11px] md:text-xs text-slate-500">ยอดค้างชำระ</p>
+        <p id="m-unpaid" class="text-base md:text-2xl font-bold text-amber-600 mt-0.5">0.00</p>
       </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
-        <p class="text-xs text-slate-500">เลขมิเตอร์ล่าสุดในระบบ</p>
-        <p id="m-meter" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+      <div class="bg-white p-3.5 md:p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+        <p class="text-[11px] md:text-xs text-slate-500">มิเตอร์ล่าสุด</p>
+        <p id="m-meter" class="text-base md:text-2xl font-bold text-emerald-600 mt-0.5">0</p>
       </div>
     </div>
 
-    <!-- Self-Check Meter OCR Calculator for Residents -->
-    <div class="bg-white p-5 rounded-xl shadow-sm border border-indigo-100">
-      <div class="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h2 class="font-bold text-base text-indigo-900">📷 ถ่ายภาพมิเตอร์เพื่อคำนวณค่าน้ำล่วงหน้า</h2>
-          <p class="text-xs text-slate-500">ถ่ายรูปหน้าปัดมิเตอร์น้ำที่บ้าน ระบบจะอ่านตัวเลขและคำนวณหน่วยที่ใช้ให้ทราบทันที</p>
+    <!-- TAB 1: Unpaid Bills -->
+    <section id="sec-bills" class="space-y-4">
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <h2 class="font-bold text-base md:text-lg mb-3 text-amber-700">📌 รายการค่าน้ำที่ต้องชำระ</h2>
+        <div id="unpaid-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Camera Meter Self-Estimator -->
+    <section id="sec-scan" class="hidden md:block">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-indigo-100">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-bold text-base text-indigo-900">📷 ถ่ายภาพมิเตอร์เพื่อคำนวณค่าน้ำล่วงหน้า</h2>
+            <p class="text-xs text-slate-500 mt-0.5">ถ่ายรูปหน้าปัดมิเตอร์น้ำที่บ้าน ระบบจะอ่านตัวเลขและคำนวณหน่วยที่ใช้ทันที</p>
+          </div>
+          <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow">
+            เปิดกล้องถ่ายมิเตอร์
+            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="estimateMemberMeter(event)">
+          </label>
         </div>
-        <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-medium shadow">
-          ถ่ายภาพมิเตอร์ตอนนี้
-          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="estimateMemberMeter(event)">
-        </label>
+        <div id="m-ocr-result" class="hidden mt-3 pt-3 border-t text-sm bg-indigo-50 p-3.5 rounded-xl"></div>
       </div>
-      <div id="m-ocr-result" class="hidden mt-3 pt-3 border-t text-sm bg-indigo-50 p-3 rounded-lg"></div>
-    </div>
+    </section>
 
-    <!-- Unpaid Bills Section -->
-    <div class="bg-white p-6 rounded-xl shadow-sm">
-      <h2 class="font-bold text-lg mb-4 text-amber-700">📌 รายการค่าน้ำที่ต้องชำระ</h2>
-      <div id="unpaid-list" class="space-y-3"></div>
-    </div>
+    <!-- TAB 3: Usage Chart & 12-Month History -->
+    <section id="sec-history" class="hidden md:block space-y-5">
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <h2 class="font-bold text-base md:text-lg mb-3">📊 กราฟประวัติการใช้น้ำประปา (12 เดือน)</h2>
+        <canvas id="memberUsageChart" height="120"></canvas>
+      </div>
 
-    <!-- Usage Chart (Last 12 Months) -->
-    <div class="bg-white p-6 rounded-xl shadow-sm">
-      <h2 class="font-bold text-lg mb-4">📊 กราฟประวัติการใช้น้ำประปา (ล่าสุด 12 เดือน)</h2>
-      <canvas id="memberUsageChart" height="110"></canvas>
-    </div>
-
-    <!-- History Table -->
-    <div class="bg-white p-6 rounded-xl shadow-sm overflow-x-auto">
-      <h2 class="font-bold text-lg mb-4">🕒 ประวัติการใช้น้ำและประวัติการชำระเงิน (ล่าสุด 12 เดือน)</h2>
-      <table class="w-full text-left border-collapse text-sm">
-        <thead>
-          <tr class="bg-slate-100 border-b">
-            <th class="p-3">รอบบิล</th>
-            <th class="p-3">มิเตอร์ (เดิม-ใหม่)</th>
-            <th class="p-3">หน่วยที่ใช้</th>
-            <th class="p-3">ค่าน้ำ (บาท)</th>
-            <th class="p-3">สถานะ</th>
-            <th class="p-3">วันที่ชำระ / ช่องทาง</th>
-          </tr>
-        </thead>
-        <tbody id="member-history-body"></tbody>
-      </table>
-    </div>
+      <div class="bg-white p-5 rounded-xl shadow-sm overflow-x-auto">
+        <h2 class="font-bold text-base md:text-lg mb-3">🕒 ประวัติการใช้น้ำและการชำระเงิน</h2>
+        <table class="w-full text-left border-collapse text-xs md:text-sm">
+          <thead>
+            <tr class="bg-slate-100 border-b">
+              <th class="p-3">รอบบิล</th>
+              <th class="p-3">มิเตอร์</th>
+              <th class="p-3">หน่วย</th>
+              <th class="p-3">ยอดเงิน</th>
+              <th class="p-3">สถานะ</th>
+              <th class="p-3">วันที่ชำระ</th>
+            </tr>
+          </thead>
+          <tbody id="member-history-body"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
+  <!-- Mobile Bottom Navigation Bar for Residents -->
+  <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
+    <button onclick="switchMemberTab('bills')" id="mtab-bills" class="bottom-nav-item active">
+      <span class="nav-icon">🧾</span><span>บิลค่าน้ำ</span>
+    </button>
+    <button onclick="switchMemberTab('scan')" id="mtab-scan" class="bottom-nav-item">
+      <span class="nav-icon">📷</span><span>สแกนมิเตอร์</span>
+    </button>
+    <button onclick="switchMemberTab('history')" id="mtab-history" class="bottom-nav-item">
+      <span class="nav-icon">📊</span><span>กราฟ/ประวัติ</span>
+    </button>
+  </nav>
+
   <!-- Modal Payment -->
-  <div id="pay-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40">
-    <div class="bg-white rounded-xl p-6 w-full max-w-md text-sm">
+  <div id="pay-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-md text-sm">
       <h3 class="text-lg font-bold mb-2">แจ้งชำระเงินค่าน้ำ</h3>
-      <div id="bank-box" class="bg-blue-50 p-3 rounded-lg mb-4 text-center border border-blue-200"></div>
+      <div id="bank-box" class="bg-blue-50 p-3 rounded-xl mb-4 text-center border border-blue-200"></div>
       <form id="member-pay-form" class="space-y-3">
         <input type="hidden" id="pay-bill-id">
         <div>
           <label class="block font-medium mb-1">วิธีการชำระเงิน</label>
-          <select id="pay-method" onchange="toggleSlipInput()" class="w-full border rounded p-2">
+          <select id="pay-method" onchange="toggleSlipInput()" class="w-full border rounded-lg p-2.5">
             <option value="โอนเงิน">โอนเงิน (แนบสลิป)</option>
             <option value="เงินสด">ชำระด้วยเงินสดกับเจ้าหน้าที่</option>
           </select>
         </div>
         <div id="slip-input-box">
           <label class="block font-medium mb-1">อัปโหลดสลิปโอนเงิน</label>
-          <input type="file" id="slip-file" accept="image/*" class="w-full border rounded p-2">
+          <input type="file" id="slip-file" accept="image/*" class="w-full border rounded-lg p-2">
         </div>
         <div class="flex justify-end gap-2 pt-3">
-          <button type="button" onclick="closePay()" class="px-4 py-2 border rounded">ยกเลิก</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded font-medium">ยืนยันแจ้งชำระเงิน</button>
+          <button type="button" onclick="closePay()" class="px-4 py-2 border rounded-lg">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-lg font-semibold">ยืนยันแจ้งชำระ</button>
         </div>
       </form>
     </div>
@@ -116,40 +151,56 @@
     const user = requireAuth(['resident']);
     let bankInfo = {}, ratesInfo = {}, mChart = null;
 
+    function switchMemberTab(tab) {
+      ['bills', 'scan', 'history'].forEach(t => {
+        const sec = document.getElementById('sec-' + t);
+        const mbtn = document.getElementById('mtab-' + t);
+        const dbtn = document.getElementById('dtab-' + t);
+        if (window.innerWidth < 768) {
+          sec.classList.toggle('hidden', t !== tab);
+        } else {
+          sec.classList.remove('hidden');
+          if (t === tab) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        if (mbtn) mbtn.classList.toggle('active', t === tab);
+        if (dbtn) {
+          dbtn.className = t === tab
+            ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold'
+            : 'px-3.5 py-1.5 rounded-lg text-blue-200 hover:text-white';
+        }
+      });
+    }
+
     function initMember() {
       if (!user) return;
       document.getElementById('member-header-info').innerText = `บ้านเลขที่ ${user.house_no} | ${user.full_name}`;
-      document.getElementById('m-house').innerText = 'บ้านเลขที่ ' + user.house_no;
-      document.getElementById('m-name').innerText = user.full_name;
+      document.getElementById('m-house').innerText = user.house_no;
       document.getElementById('m-meter').innerText = user.last_meter || 0;
 
       fetchAppDataFast((res) => {
-        bankInfo = res.bank || {};
-        ratesInfo = res.rates || {};
-
+        bankInfo = res.bank || {}; ratesInfo = res.rates || {};
         const freshUser = (res.users || []).find(u => String(u.house_no) === String(user.house_no));
         if (freshUser) document.getElementById('m-meter').innerText = freshUser.last_meter || 0;
 
         const myBills = (res.bills || []).filter(b => String(b.house_no) === String(user.house_no));
         const unpaid = myBills.filter(b => b.status !== 'ชำระแล้ว');
-        const unpaidSum = unpaid.reduce((s, b) => s + parseFloat(b.total_amount || 0), 0);
-        document.getElementById('m-unpaid').innerText = formatCurrency(unpaidSum);
+        document.getElementById('m-unpaid').innerText = formatCurrency(unpaid.reduce((s, b) => s + parseFloat(b.total_amount || 0), 0));
 
         const unpaidContainer = document.getElementById('unpaid-list');
         if (unpaid.length === 0) {
-          unpaidContainer.innerHTML = '<p class="text-sm text-emerald-600">ไม่มียอดค้างชำระ ขอบคุณครับ</p>';
+          unpaidContainer.innerHTML = '<p class="text-sm text-emerald-600">✅ ไม่มียอดค้างชำระ ขอบคุณครับ</p>';
         } else {
           unpaidContainer.innerHTML = unpaid.map(b => `
-            <div class="border rounded-lg p-4 flex flex-wrap justify-between items-center gap-3 bg-amber-50">
+            <div class="border border-amber-200 rounded-xl p-4 flex flex-wrap justify-between items-center gap-3 bg-amber-50/70">
               <div>
-                <p class="font-bold">รอบบิล: ${b.billing_month} (${b.units} หน่วย)</p>
+                <p class="font-bold text-slate-800">รอบบิล: ${b.billing_month} (${b.units} หน่วย)</p>
                 <p class="text-xs text-slate-600">มิเตอร์: ${b.prev_meter} → ${b.curr_meter}</p>
               </div>
               <div class="flex items-center gap-3">
-                <span class="text-lg font-bold text-amber-700">${formatCurrency(b.total_amount)} บาท</span>
+                <span class="text-lg font-bold text-amber-700">${formatCurrency(b.total_amount)} บ.</span>
                 ${b.status === 'รอชำระเงิน'
-                  ? `<button onclick="openPay('${b.bill_id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-medium">แจ้งชำระเงิน</button>`
-                  : `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">รอตรวจสอบสลิป</span>`}
+                  ? `<button onclick="openPay('${b.bill_id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow">แจ้งชำระเงิน</button>`
+                  : `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">รอตรวจสลิป</span>`}
               </div>
             </div>`).join('');
         }
@@ -158,11 +209,11 @@
         document.getElementById('member-history-body').innerHTML = last12.map(b => `
           <tr class="border-b">
             <td class="p-3 font-medium">${b.billing_month}</td>
-            <td class="p-3">${b.prev_meter} - ${b.curr_meter}</td>
+            <td class="p-3 text-xs">${b.prev_meter}-${b.curr_meter}</td>
             <td class="p-3">${b.units}</td>
             <td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td>
-            <td class="p-3">${b.status}</td>
-            <td class="p-3 text-xs">${b.paid_date || '-'} ${b.payment_method ? '(' + b.payment_method + ')' : ''}</td>
+            <td class="p-3 text-xs">${b.status}</td>
+            <td class="p-3 text-xs">${b.paid_date || '-'}</td>
           </tr>`).join('');
 
         const chartData = [...last12].reverse();
@@ -171,14 +222,7 @@
           type: 'line',
           data: {
             labels: chartData.map(b => b.billing_month),
-            datasets: [{
-              label: 'จำนวนหน่วยน้ำที่ใช้ (หน่วย)',
-              data: chartData.map(b => b.units),
-              borderColor: '#2563eb',
-              backgroundColor: 'rgba(37, 99, 235, 0.15)',
-              fill: true,
-              tension: 0.3
-            }]
+            datasets: [{ label: 'หน่วยน้ำที่ใช้', data: chartData.map(b => b.units), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.15)', fill: true, tension: 0.3 }]
           },
           options: { animation: false }
         });
@@ -186,12 +230,9 @@
     }
 
     async function estimateMemberMeter(event) {
-      const file = event.target.files[0];
-      if (!file) return;
+      const file = event.target.files[0]; if (!file) return;
       const box = document.getElementById('m-ocr-result');
-      box.classList.remove('hidden');
-      box.innerHTML = '⏳ กำลังอ่านตัวเลขจากภาพมิเตอร์...';
-
+      box.classList.remove('hidden'); box.innerHTML = '⏳ กำลังอ่านตัวเลขจากภาพมิเตอร์...';
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
@@ -199,14 +240,11 @@
           const canvas = document.createElement('canvas');
           const scale = Math.min(1, 600 / img.width);
           canvas.width = img.width * scale; canvas.height = img.height * scale;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
           const worker = await Tesseract.createWorker('eng');
           await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
           const { data: { text } } = await worker.recognize(canvas);
           await worker.terminate();
-
           const matches = text.match(/\d+/g);
           if (matches && matches.length > 0) {
             const curr = parseInt(matches.sort((a, b) => b.length - a.length)[0], 10);
@@ -214,13 +252,8 @@
             const units = Math.max(0, curr - prev);
             const sub = (units * parseFloat(ratesInfo.price_per_unit || 0)) + parseFloat(ratesInfo.service_fee || 0) + parseFloat(ratesInfo.meter_fee || 0);
             const total = sub + (sub * (parseFloat(ratesInfo.vat_percent || 0) / 100));
-            box.innerHTML = `
-              <p><b>เลขมิเตอร์ที่อ่านได้:</b> ${curr} (ครั้งก่อน: ${prev})</p>
-              <p><b>ใช้น้ำไปแล้ว:</b> <span class="text-blue-700 font-bold">${units} หน่วย</span> | <b>ประมาณการค่าน้ำ:</b> <span class="text-emerald-700 font-bold">${formatCurrency(total)} บาท</span></p>
-            `;
-          } else {
-            box.innerHTML = '⚠️ ไม่พบตัวเลขชัดเจน กรุณาถ่ายภาพหน้าปัดมิเตอร์ให้ชัดเจนขึ้น';
-          }
+            box.innerHTML = `<p><b>เลขมิเตอร์ที่อ่านได้:</b> ${curr} (เดิม: ${prev})</p><p><b>ใช้ไปแล้ว:</b> <span class="text-blue-700 font-bold">${units} หน่วย</span> | <b>ประมาณการค่าน้ำ:</b> <span class="text-emerald-700 font-bold">${formatCurrency(total)} บาท</span></p>`;
+          } else box.innerHTML = '⚠️ ไม่พบตัวเลขชัดเจน กรุณาถ่ายภาพหน้าปัดมิเตอร์ให้ชัดเจนขึ้น';
         };
         img.src = e.target.result;
       };
@@ -229,28 +262,17 @@
 
     function openPay(billId) {
       document.getElementById('pay-bill-id').value = billId;
-      document.getElementById('bank-box').innerHTML = `
-        <p class="font-bold text-blue-900">${bankInfo.bank_name || 'ธนาคาร'}</p>
-        <p>เลขบัญชี: <b>${bankInfo.account_no || '-'}</b></p>
-        <p>ชื่อบัญชี: ${bankInfo.account_name || '-'}</p>
-        ${bankInfo.qr_url ? `<img src="${bankInfo.qr_url}" class="w-32 h-32 mx-auto mt-2 border rounded">` : ''}
-      `;
+      document.getElementById('bank-box').innerHTML = `<p class="font-bold text-blue-900">${bankInfo.bank_name || 'ธนาคาร'}</p><p>เลขบัญชี: <b>${bankInfo.account_no || '-'}</b></p><p>ชื่อบัญชี: ${bankInfo.account_name || '-'}</p>${bankInfo.qr_url ? `<img src="${bankInfo.qr_url}" class="w-32 h-32 mx-auto mt-2 border rounded">` : ''}`;
       document.getElementById('pay-modal').classList.replace('hidden', 'flex');
     }
-
     function closePay() { document.getElementById('pay-modal').classList.replace('flex', 'hidden'); }
-
-    function toggleSlipInput() {
-      const m = document.getElementById('pay-method').value;
-      document.getElementById('slip-input-box').style.display = m === 'โอนเงิน' ? 'block' : 'none';
-    }
+    function toggleSlipInput() { document.getElementById('slip-input-box').style.display = document.getElementById('pay-method').value === 'โอนเงิน' ? 'block' : 'none'; }
 
     document.getElementById('member-pay-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const billId = document.getElementById('pay-bill-id').value;
       const method = document.getElementById('pay-method').value;
       const file = document.getElementById('slip-file').files[0];
-
       if (method === 'โอนเงิน') {
         if (!file) return alert('กรุณาแนบสลิปโอนเงิน');
         const reader = new FileReader();
@@ -261,18 +283,15 @@
             const scale = 350 / img.width;
             canvas.width = 350; canvas.height = img.height * scale;
             canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            const b64 = canvas.toDataURL('image/jpeg', 0.6);
-            await apiCall('payBill', { bill_id: billId, payment_method: method, slip_base64: b64 });
-            alert('ส่งหลักฐานการโอนเงินเรียบร้อย');
-            closePay(); initMember();
+            await apiCall('payBill', { bill_id: billId, payment_method: method, slip_base64: canvas.toDataURL('image/jpeg', 0.6) });
+            alert('ส่งหลักฐานการโอนเงินเรียบร้อย'); closePay(); initMember();
           };
           img.src = ev.target.result;
         };
         reader.readAsDataURL(file);
       } else {
         await apiCall('payBill', { bill_id: billId, payment_method: 'เงินสด', slip_base64: '' });
-        alert('แจ้งความประสงค์ชำระเงินสดเรียบร้อย กรุณาชำระกับเจ้าหน้าที่');
-        closePay(); initMember();
+        alert('แจ้งชำระเงินสดเรียบร้อย'); closePay(); initMember();
       }
     });
 

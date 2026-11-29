@@ -93,7 +93,6 @@ function loginUser(username, password) {
   return { status: 'error', message: 'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง' };
 }
 
-// โหลดข้อมูลทั้งหมดแบบรวดเร็ว (ตัด Base64 สลิปขนาดใหญ่ออกในรอบแรก และโหลดเฉพาะเมื่อกดดูสลิป)
 function getAllData(includeSlips) {
   const bills = sheetToJSON('Bills').map(b => {
     const hasSlip = Boolean(b.slip_url && String(b.slip_url).length > 10);
