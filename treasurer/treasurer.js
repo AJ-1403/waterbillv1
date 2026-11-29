@@ -21,28 +21,6 @@ function toggleTrSidebar(show) {
   }
 }
 
-document.getElementById('treasurer-gate-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const uname = document.getElementById('tg-user').value.trim();
-  const pwd = document.getElementById('tg-pass').value;
-  try {
-    const rawUser = await waterLogin(uname, pwd);
-    const role = rawUser.role === 'resident' ? 'member' : rawUser.role;
-    if (!['treasurer', 'admin'].includes(role)) {
-      await waterLogout();
-      throw new Error('เฉพาะเหรัญญิกหรือผู้ดูแลระบบเท่านั้นที่เข้าถึงหน้านี้ได้');
-    }
-    appState = waterMapData(await waterLoadData());
-    currentUser = {
-      id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
-      username: String(rawUser.username || ''), fullName: String(rawUser.full_name || ''),
-      role, position: rawUser.position || ''
-    };
-    await saveEncryptedSession(currentUser);
-    enterTreasurerPortal();
-  } catch (error) { showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error'); }
-});
-
 function enterTreasurerPortal() {
   document.getElementById('treasurer-login-gate').classList.add('hidden');
   document.getElementById('treasurer-shell').classList.remove('hidden');
@@ -578,8 +556,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   await initializeSystemData();
   const savedSession = await loadEncryptedSession();
   if (savedSession && appState && ['treasurer', 'admin'].includes(savedSession.role)) {
+    currentUser = savedSession;
     enterTreasurerPortal();
   } else {
-    document.getElementById('treasurer-login-gate').classList.remove('hidden');
+    await waterLogout();
+    await saveEncryptedSession(null);
+    window.location.replace('../index.html');
   }
 });
