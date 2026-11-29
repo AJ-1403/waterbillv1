@@ -76,6 +76,9 @@ function handleRequest(e) {
       case 'saveUser':
         if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
         result = saveUserSecure(payload.data); break;
+      case 'updateMeterReading':
+        if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์แก้ไขเลขมิเตอร์'});
+        result = updateMeterReading(payload.user_id, payload.last_meter); break;
       case 'resetPassword':
         if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
         result = adminResetPassword(payload.target_user_id, payload.new_password); break;
@@ -293,4 +296,20 @@ function setupFinanceSheets() {
     if (sheet.getLastRow() === 0) sheet.getRange(1,1,1,schemas[name].length).setValues([schemas[name]]);
   });
   return 'สร้าง/ตรวจสอบชีตการเงิน V5 เรียบร้อยแล้ว';
+}
+
+function updateMeterReading(userId, lastMeter) {
+  if (!userId || lastMeter === undefined || Number(lastMeter) < 0) return {status:'error',message:'ข้อมูลเลขมิเตอร์ไม่ถูกต้อง'};
+  return withWriteLock(() => {
+    const sheet = SS.getSheetByName('Users'), values = sheet.getDataRange().getDisplayValues(), headers = getHeaders(sheet);
+    const idIndex = headers.indexOf('user_id'), meterIndex = headers.indexOf('last_meter');
+    if (idIndex < 0 || meterIndex < 0) return {status:'error',message:'ไม่พบคอลัมน์ user_id หรือ last_meter'};
+    for (let row = 1; row < values.length; row++) {
+      if (String(values[row][idIndex]) === String(userId)) {
+        sheet.getRange(row + 1, meterIndex + 1).setNumberFormat('@').setValue(String(lastMeter));
+        return {status:'success'};
+      }
+    }
+    return {status:'error',message:'ไม่พบผู้ใช้น้ำ'};
+  });
 }
