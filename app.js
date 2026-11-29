@@ -1060,7 +1060,7 @@ function openAddMemberModal() {
         <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล</label><input type="text" id="nm-name" required class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เบอร์โทรศัพท์</label><input type="text" id="nm-phone" class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เลขมิเตอร์เริ่มต้น</label><input type="number" id="nm-meter" value="0" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (เข้ารหัส SHA-256)</label><input type="password" id="nm-pass" value="1234" required class="w-full border rounded-xl p-2.5" /></div>
+        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (เข้ารหัส SHA-256)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-theme-primary text-white rounded-xl text-xs font-semibold">บันทึกข้อมูลสมาชิก</button>
@@ -1072,17 +1072,21 @@ function openAddMemberModal() {
   document.getElementById('add-member-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const houseNo = document.getElementById('nm-house').value.trim();
-    const passHash = await sha256Hash(document.getElementById('nm-pass').value.trim());
-    appState.members.push({
-      id: 'M' + Date.now(),
-      houseNo,
-      username: houseNo,
-      passwordHash: passHash,
+    const newMember = {
+      id: 'U-' + Date.now(), userId: 'U-' + Date.now(),
+      houseNo, username: houseNo,
       fullName: document.getElementById('nm-name').value.trim(),
       phone: document.getElementById('nm-phone').value.trim(),
       lastMeter: Number(document.getElementById('nm-meter').value || 0),
       status: 'ปกติ'
-    });
+    };
+    await waterApiRequest('saveUser', { data: {
+      user_id: newMember.id, username: houseNo,
+      password: document.getElementById('nm-pass').value,
+      role: 'resident', full_name: newMember.fullName, house_no: houseNo,
+      phone: newMember.phone, meter_no: '', last_meter: String(newMember.lastMeter)
+    }});
+    appState.members.push(newMember);
     await recordAuditLog('เพิ่มสมาชิกผู้ใช้น้ำใหม่', `บ้านเลขที่ ${houseNo}`);
     closeModal();
     showToast('เพิ่มข้อมูลผู้ใช้น้ำเรียบร้อยแล้ว', 'success');
