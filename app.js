@@ -222,7 +222,12 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     appState = waterMapData(await waterLoadData());
     currentUser = user;
     await saveEncryptedSession(user);
-    if (user.role === 'treasurer') { window.location.href = 'treasurer/treasurer.html'; return; }
+    if (user.role === 'treasurer') { window.location.replace('treasurer/treasurer.html'); return; }
+    if (!['admin', 'staff', 'member'].includes(user.role)) {
+      await waterLogout();
+      await saveEncryptedSession(null);
+      throw new Error('บัญชีนี้ยังไม่ได้กำหนด Role ที่รองรับ กรุณาติดต่อผู้ดูแลระบบ');
+    }
     enterApplication();
   } catch (error) {
     showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
@@ -1560,7 +1565,17 @@ window.addEventListener('DOMContentLoaded', async () => {
   const savedSession = await loadEncryptedSession();
   if (savedSession && appState) {
     currentUser = savedSession;
-    enterApplication();
+    if (currentUser.role === 'treasurer') {
+      window.location.replace('treasurer/treasurer.html');
+      return;
+    }
+    if (['admin', 'staff', 'member'].includes(currentUser.role)) enterApplication();
+    else {
+      await waterLogout();
+      await saveEncryptedSession(null);
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('app-shell').classList.add('hidden');
+    }
   } else {
     currentUser = null;
     document.getElementById('login-screen').classList.remove('hidden');
