@@ -67,6 +67,9 @@ function waterMapData(data) {
     rates: { pricePerUnit: Number(rates.price_per_unit || 0), serviceFee: Number(rates.service_fee || 0),
       vatPercent: Number(rates.vat_percent || 0), meterFee: Number(rates.meter_fee || 0) },
     security: { timeoutMinutes: 15 },
-    remittances: [], otherTransactions: [], reconciliations: [], auditLogs: []
+    remittances: (data.remittances || []).map(r => ({ id:r.remittance_id || '', date:r.date || '', collectorName:r.collector_name || '', amount:Number(r.amount || 0), note:r.note || '', status:r.status || '', receivedBy:r.received_by || '' })),
+    otherTransactions: (data.other_transactions || []).map(r => ({ id:r.transaction_id || '', date:r.date || '', type:r.type || '', category:r.category || '', amount:Number(r.amount || 0), note:r.note || '', recordedBy:r.recorded_by || '' })),
+    reconciliations: (data.reconciliations || []).map(r => ({ id:r.reconciliation_id || '', date:r.date || '', systemBalance:Number(r.system_balance || 0), countedCash:Number(r.counted_cash || 0), bankBalance:Number(r.bank_balance || 0), diff:Number(r.diff || 0), note:r.note || '', auditor:r.auditor || '' })),
+    auditLogs: (data.audit_logs || []).map(r => ({ id:r.log_id || '', timestamp:r.timestamp || '', actor:r.actor || '', action:r.action || '', detail:r.detail || '', status:r.status || '' }))
   };
 }
