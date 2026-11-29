@@ -140,6 +140,8 @@ async function recordAuditLog(action, detail, status = 'สำเร็จ') {
 }
 
 async function initializeSystemData() {
+  // Remove the obsolete encrypted mock-data vault; Google Sheets is now authoritative.
+  localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
   const token = sessionStorage.getItem(WATER_SESSION_KEY) || '';
   if (!token) { appState = null; currentUser = null; return; }
   try {
