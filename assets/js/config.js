@@ -1,5 +1,5 @@
 // *** นำ URL จากการ Deploy Google Apps Script มาใส่ที่นี่ ***
-const GAS_DEPLOYMENT_ID = 'https://script.google.com/macros/s/AKfycbz_vpNNq28I2qeoR74sSXATQzaM5OGNZHKzai1s7TUF2NP0HntOpb7QqVZRc2ZdmwUp/exec';
+const GAS_DEPLOYMENT_ID = 'https://script.google.com/macros/s/AKfycbyCoUbQXC4uJp7t4_w1E9w_OD_4uWxDGL55cjqQUTd2DlKbHYcWQmD1OM1msH2aOXvk/exec';
 const API_URL = GAS_DEPLOYMENT_ID.startsWith('http')
   ? GAS_DEPLOYMENT_ID
   : `https://script.google.com/macros/s/${GAS_DEPLOYMENT_ID}/exec`;
