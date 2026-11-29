@@ -577,7 +577,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
   await initializeSystemData();
   const savedSession = await loadEncryptedSession();
-  if (savedSession && ['treasurer', 'admin'].includes(savedSession.role)) {
+  if (savedSession && appState && ['treasurer', 'admin'].includes(savedSession.role)) {
     enterTreasurerPortal();
   } else {
     document.getElementById('treasurer-login-gate').classList.remove('hidden');
