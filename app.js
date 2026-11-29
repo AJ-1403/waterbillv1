@@ -1115,6 +1115,11 @@ function renderRatesMasterView(container) {
     appState.rates.serviceFee = parseFloat(document.getElementById('rate-svc').value);
     appState.rates.meterFee = parseFloat(document.getElementById('rate-meter').value);
     appState.rates.vatPercent = parseFloat(document.getElementById('rate-vat').value);
+    await waterApiRequest('saveRates', { data: {
+      rate_id: 'R01', price_per_unit: String(appState.rates.pricePerUnit),
+      service_fee: String(appState.rates.serviceFee), meter_fee: String(appState.rates.meterFee),
+      vat_percent: String(appState.rates.vatPercent)
+    }});
     await recordAuditLog('แก้ไขอัตราค่าน้ำและ VAT', `หน่วยละ ${appState.rates.pricePerUnit} บาท, VAT ${appState.rates.vatPercent}%`);
     showToast('บันทึกอัตราค่าน้ำและ VAT เรียบร้อยแล้ว', 'success');
   });
@@ -1484,12 +1489,14 @@ function openMemberPayModal(billId) {
     b.slipRef = ref;
 
     if (method === 'เงินสด') {
+      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method });
       b.status = 'ชำระแล้ว';
       b.collectedBy = currentUser.fullName;
       b.verifiedBy = currentUser.role === 'treasurer' ? currentUser.fullName : 'รอเหรัญญิกรับยอดนำส่ง';
       await recordAuditLog('รับชำระค่าน้ำด้วยเงินสด', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
       showToast('บันทึกการรับชำระเงินสดเรียบร้อยแล้ว', 'success');
     } else {
+      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: method, slip_base64: ref });
       b.status = 'รอตรวจสอบ';
       b.collectedBy = 'โอนเข้าบัญชีหมู่บ้าน';
       await recordAuditLog('แจ้งโอนเงินชำระค่าน้ำ', `บิล ${b.billId} บ้าน ${b.houseNo} เลขอ้างอิง ${ref}`);
