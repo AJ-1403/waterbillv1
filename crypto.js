@@ -128,8 +128,15 @@ function getRoleLabel(role) {
 }
 
 async function recordAuditLog(action, detail, status = 'สำเร็จ') {
-  // Do not fabricate audit history in browser storage; server-side audit API is pending.
-  console.info('[audit endpoint pending]', { action, detail, status });
+  try {
+    await waterApiRequest('recordAuditLog', { action_name: action, detail, log_status: status });
+    if (appState && appState.auditLogs) appState.auditLogs.unshift({
+      id: 'server-log-' + Date.now(), timestamp: new Date().toLocaleString('th-TH'),
+      actor: currentUser ? currentUser.fullName : 'ระบบ', action, detail, status
+    });
+  } catch (error) {
+    console.warn('ไม่สามารถบันทึก Audit Log บน Google Sheets ได้:', error);
+  }
 }
 
 async function initializeSystemData() {
