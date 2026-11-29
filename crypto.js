@@ -80,7 +80,7 @@ async function loadEncryptedState() {
   }
 }
 
-async function saveEncryptedSession(userObj) {
+async async function saveEncryptedSession(userObj) {
   currentUser = userObj;
   if (!userObj) {
     sessionStorage.removeItem(STORAGE_KEY_SESSION);
@@ -99,7 +99,7 @@ async function saveEncryptedSession(userObj) {
   );
 }
 
-async function loadEncryptedSession() {
+async async function loadEncryptedSession() {
   const raw = sessionStorage.getItem(STORAGE_KEY_SESSION);
   if (!raw) return null;
   try {
