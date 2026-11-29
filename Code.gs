@@ -74,7 +74,9 @@ function handleRequest(e) {
       case 'recordAuditLog': result = appendAuditLog(requester, payload.action_name, payload.detail, payload.log_status); break;
       case 'getSlip': result = getBillSlip(requester, payload.bill_id); break;
       case 'saveUser':
-        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'เฉพาะ Admin เท่านั้น'});
+        if (!requireRole(requester, ['admin']) && !(requester.role === 'staff' && payload.data && payload.data.role === 'resident')) {
+          return jsonOutput({status:'error',message:'ไม่มีสิทธิ์จัดการบัญชีผู้ใช้นี้'});
+        }
         result = saveUserSecure(payload.data); break;
       case 'updateMeterReading':
         if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์แก้ไขเลขมิเตอร์'});
