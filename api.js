@@ -56,6 +56,7 @@ function waterMapData(data) {
     vat: Number(b.vat || 0), totalAmount: Number(b.total_amount || 0),
     status: String(b.status || 'รอชำระเงิน'), slipUrl: b.slip_url || '',
     paidDate: b.paid_date || '', paymentMethod: b.payment_method || '', slipRef: b.slip_ref || b.slip_url || '',
+    collectedBy: b.collected_by || '', verifiedBy: b.verified_by || '',
     issuedBy: b.created_by || '', createdBy: b.created_by || ''
   }));
   return {
