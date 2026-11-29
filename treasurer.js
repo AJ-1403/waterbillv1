@@ -385,6 +385,10 @@ function openTrRemitModal() {
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
     const note = document.getElementById('tr-rem-note').value.trim();
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    }});
     appState.remittances.unshift({
       id: 'REM-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -458,6 +462,11 @@ function renderTrReconcile(container) {
     const note = document.getElementById('rec-note').value.trim();
     const diff = +((countedCash + bankBalance) - m.netFundBalance).toFixed(2);
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
+      reconciliation_id: 'REC-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      system_balance: String(m.netFundBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
+      diff: String(diff), note, auditor: currentUser.fullName
+    }});
     appState.reconciliations.unshift({
       id: 'REC-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -530,6 +539,10 @@ function renderTrLedger(container) {
     const category = document.getElementById('trl-cat').value.trim();
     const amount = parseFloat(document.getElementById('trl-amt').value);
     const note = document.getElementById('trl-note').value.trim();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
+      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    }});
     appState.otherTransactions.unshift({
       id: 'TRX-' + Date.now(),
       date: new Date().toLocaleDateString('th-TH'),
