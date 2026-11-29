@@ -118,8 +118,8 @@ function handleRequest(e) {
         }
         break;
       case 'approveBill':
-        if (!requester || (requester.role !== 'admin' && requester.role !== 'staff')) {
-          result = { status: 'error', message: 'เฉพาะ Admin หรือพนักงานออกบิลเท่านั้นที่ยืนยันการชำระได้' };
+        if (!requester || !['admin', 'staff', 'treasurer'].includes(requester.role)) {
+          result = { status: 'error', message: 'เฉพาะ Admin เหรัญญิก หรือพนักงานออกบิลเท่านั้นที่ยืนยันการชำระได้' };
         } else {
           result = approveBillStatus(payload.bill_id, payload.status, payload.payment_method);
         }
@@ -194,7 +194,7 @@ function getAllData(requester, includeSlips) {
   let visibleUsers = [];
   let allBills = sheetToJSON('Bills');
 
-  if (requester.role === 'admin') {
+  if (requester.role === 'admin' || requester.role === 'treasurer') {
     visibleUsers = allUsers;
   } else if (requester.role === 'staff') {
     // Staff เห็นเฉพาะข้อมูลลูกบ้านเพื่อออกบิล ไม่เห็นบัญชี Admin

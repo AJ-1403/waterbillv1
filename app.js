@@ -1,5 +1,5 @@
 /* =========================================================================
-   APP.JS — Main Village Water Billing & Admin Portal Logic (V5)
+   APP.JS — Main Village Water Billing & Admin Portal Logic (V6)
 ========================================================================= */
 let activeRoute = 'dashboard';
 let openMenuGroups = { billing: true, finance: true, master: false, settings: false };
@@ -35,7 +35,7 @@ const MENU_STRUCTURE = [
     type: 'group',
     roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer.html' },
+      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer/treasurer.html' },
       { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน', roles: ['admin', 'treasurer', 'staff'] },
       { id: 'fin-collectors', label: 'ตรวจสอบคนรับเงิน', roles: ['admin', 'treasurer'] },
       { id: 'fin-ledger', label: 'บันทึกรายรับ-รายจ่ายอื่น ๆ', roles: ['admin', 'treasurer'] }
@@ -256,7 +256,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
   // If treasurer logs in directly, redirect seamlessly to dedicated treasurer.html
   if (loggedInUser.role === 'treasurer') {
-    window.location.href = 'treasurer.html';
+    window.location.href = 'treasurer/treasurer.html';
     return;
   }
 
@@ -846,11 +846,13 @@ async function verifyPayerBill(billId, isApproved) {
   if (isApproved) {
     bill.status = 'ชำระแล้ว';
     bill.verifiedBy = currentUser.fullName;
+    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(bill.billId, 'ชำระแล้ว', bill.paymentMethod);
     await recordAuditLog('อนุมัติการชำระเงิน (ตรวจสอบคนจ่ายเงิน)', `บิล ${bill.billId} บ้าน ${bill.houseNo} ยอด ${formatMoney(bill.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${bill.billId} เรียบร้อยแล้ว`, 'success');
   } else {
     bill.status = 'รอชำระเงิน';
     bill.verifiedBy = '';
+    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(bill.billId, 'รอชำระเงิน', bill.paymentMethod);
     await recordAuditLog('ปฏิเสธหลักฐานการชำระเงิน', `บิล ${bill.billId} บ้าน ${bill.houseNo} ส่งกลับสถานะรอชำระเงิน`);
     showToast(`ปฏิเสธรายการ ${bill.billId} และแจ้งเตือนผู้ใช้น้ำแล้ว`, 'info');
   }
@@ -1549,6 +1551,7 @@ function openSlipPreviewModal(billId) {
 window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
   await initializeSystemData();
+  if (typeof syncFromCloudIfAvailable === 'function') syncFromCloudIfAvailable();
   const savedSession = await loadEncryptedSession();
   if (savedSession) {
     enterApplication();

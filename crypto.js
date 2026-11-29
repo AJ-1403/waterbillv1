@@ -1,9 +1,9 @@
 /* =========================================================================
    CRYPTO.JS — Web Crypto API (AES-GCM 256-bit + SHA-256) & Shared Vault State
 ========================================================================= */
-const STORAGE_KEY_ENCRYPTED = 'village_water_secure_vault_v5';
-const STORAGE_KEY_SESSION = 'village_water_active_session_v5';
-const STORAGE_KEY_THEME = 'village_water_theme_v5';
+const STORAGE_KEY_ENCRYPTED = 'village_water_secure_vault_v6';
+const STORAGE_KEY_SESSION = 'village_water_active_session_v6';
+const STORAGE_KEY_THEME = 'village_water_theme_v6';
 const SYSTEM_SALT = 'VILLAGE_WATER_SECURE_SALT_2026_TH';
 
 let sessionCryptoKey = null;
@@ -153,7 +153,7 @@ async function initializeSystemData() {
   const defaultPassHash = await sha256Hash('1234');
   appState = {
     village: {
-      name: 'การประปาหมู่บ้านสุขสันต์ หมู่ที่ 5',
+      name: 'การประปาหมู่บ้านสุขสันต์ หมู่ที่ 6',
       address: '99 หมู่ 5 ต.บ้านใหม่ อ.เมือง จ.ปทุมธานี 12000',
       phone: '02-999-5544',
       billFooter: 'กรุณาชำระค่าน้ำภายในวันที่ 15 ของทุกเดือน หากเกินกำหนดจะดำเนินการงดจ่ายน้ำชั่วคราว'
@@ -399,4 +399,41 @@ function closeModal() {
   const modal = document.getElementById('global-modal');
   modal.classList.add('hidden');
   modal.classList.remove('flex');
+}
+
+
+async function syncFromCloudIfAvailable() {
+  if (typeof apiCall !== 'function') return false;
+  try {
+    const res = await apiCall('getAllData', {}, { showLoader: false, silent: true });
+    if (res && res.status === 'success' && Array.isArray(res.bills) && res.bills.length > 0) {
+      if (res.village && res.village.village_name) {
+        appState.village.name = res.village.village_name;
+        appState.village.address = res.village.address || appState.village.address;
+        appState.village.phone = res.village.phone || appState.village.phone;
+        appState.village.billFooter = res.village.bill_header || appState.village.billFooter;
+      }
+      if (res.bank && res.bank.bank_name) {
+        appState.bank.bankName = res.bank.bank_name;
+        appState.bank.accountName = res.bank.account_name || appState.bank.accountName;
+        appState.bank.accountNo = res.bank.account_no || appState.bank.accountNo;
+      }
+      if (res.rates && res.rates.price_per_unit !== undefined) {
+        appState.rates.pricePerUnit = Number(res.rates.price_per_unit);
+        appState.rates.serviceFee = Number(res.rates.service_fee || 0);
+        appState.rates.meterFee = Number(res.rates.meter_fee || 0);
+        appState.rates.vatPercent = Number(res.rates.vat_percent || 7);
+      }
+      await saveEncryptedState();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function syncBillApprovalToCloud(billId, status, paymentMethod) {
+  if (typeof apiCall !== 'function') return;
+  try {
+    await apiCall('approveBill', { bill_id: billId, status, payment_method: paymentMethod }, { showLoader: false, silent: true });
+  } catch (e) {}
 }

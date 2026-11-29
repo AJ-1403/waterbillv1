@@ -1,5 +1,5 @@
 /* =========================================================================
-   TREASURER.JS — Dedicated Treasurer & Financial Audit Logic (V5)
+   TREASURER.JS — Dedicated Treasurer & Financial Audit Logic (V6)
 ========================================================================= */
 let activeTrTab = 'overview';
 let trCharts = [];
@@ -62,7 +62,7 @@ function enterTreasurerPortal() {
 async function treasurerLogout() {
   await recordAuditLog('ออกจากระบบจากหน้าเหรัญญิก', currentUser?.fullName || '');
   await saveEncryptedSession(null);
-  window.location.href = 'index.html';
+  window.location.href = '../index.html';
 }
 
 function updatePendingSlipsBadge() {
@@ -118,7 +118,7 @@ function renderTrOverview(container) {
   container.innerHTML = `
     <div class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-700 text-white p-6 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
       <div>
-        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">พอร์ทัลเหรัญญิกเฉพาะทาง (V5)</span>
+        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">พอร์ทัลเหรัญญิกเฉพาะทาง (V6)</span>
         <h2 class="text-2xl font-bold mt-2">ยอดเงินกองทุนประปาคงเหลือสุทธิ: ${formatMoney(m.netFundBalance)} บาท</h2>
         <p class="text-xs text-emerald-100 mt-1">บัญชีรับชำระ: ${appState.bank.bankName} เลขที่ <b>${appState.bank.accountNo}</b></p>
       </div>
@@ -279,11 +279,13 @@ async function approveTrBill(billId, isApproved) {
   if (isApproved) {
     b.status = 'ชำระแล้ว';
     b.verifiedBy = currentUser.fullName;
+    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(b.billId, 'ชำระแล้ว', b.paymentMethod);
     await recordAuditLog('เหรัญญิกอนุมัติสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${b.billId} สำเร็จ`, 'success');
   } else {
     b.status = 'รอชำระเงิน';
     b.verifiedBy = '';
+    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(b.billId, 'รอชำระเงิน', b.paymentMethod);
     await recordAuditLog('เหรัญญิกปฏิเสธสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo}`);
     showToast(`ปฏิเสธสลิป ${b.billId} เรียบร้อยแล้ว`, 'info');
   }

@@ -1,12 +1,16 @@
 // *** นำ URL จากการ Deploy Google Apps Script มาใส่ที่นี่ ***
-const API_URL = 'AKfycbxjML9ageAkp2BuO77yUE3Ka5KL7hOkLNzCTd5MYHCtOkt6ZHcEyL8X_0SUeIOk-Z6jUA';
-const CACHE_KEY = 'village_water_cache_v4';
+const GAS_DEPLOYMENT_ID = 'https://script.google.com/macros/s/AKfycbwFkCTFFuEQY2bsZK7eAOdE-tego6zJ8vaMC54oCmtqAfNDBurMj-rPbMRmtWKEHZNh/exec';
+const API_URL = GAS_DEPLOYMENT_ID.startsWith('http')
+  ? GAS_DEPLOYMENT_ID
+  : `https://script.google.com/macros/s/${GAS_DEPLOYMENT_ID}/exec`;
+const CACHE_KEY = 'village_water_cache_v6';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const isSub = window.location.pathname.includes('/admin/') ||
       window.location.pathname.includes('/staff/') ||
-      window.location.pathname.includes('/member/');
+      window.location.pathname.includes('/member/') ||
+      window.location.pathname.includes('/treasurer/');
     navigator.serviceWorker.register(isSub ? '../sw.js' : './sw.js').catch(() => { });
   });
 }
@@ -66,9 +70,10 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action,
-        requester_id: user ? user.user_id : '',
+        requester_id: user ? (user.user_id || user.id) : '',
         ...payload
       })
     });
@@ -76,7 +81,8 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
     if (options.showLoader && !options.silent) toggleLoader(false);
 
     if (data && data.status === 'error' && !options.silent) {
-      alert(data.message || 'เกิดข้อผิดพลาดในการดำเนินการ');
+      if (typeof showToast === 'function') showToast(data.message || 'เกิดข้อผิดพลาดในการดำเนินการ', 'error');
+      else alert(data.message || 'เกิดข้อผิดพลาดในการดำเนินการ');
     }
 
     if (['saveUser', 'resetPassword', 'deleteUser', 'saveBank', 'saveVillage', 'saveRates', 'saveBill', 'deleteBill', 'payBill', 'approveBill'].includes(action)) {
@@ -87,9 +93,8 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
   } catch (err) {
     if (options.showLoader && !options.silent) toggleLoader(false);
     if (!options.silent) {
-      alert('ไม่สามารถเชื่อมต่อ API ได้ กรุณาตรวจสอบ API_URL ในไฟล์ assets/js/config.js');
+      console.warn('API connection warning, falling back to local encrypted vault:', err);
     }
-    console.error(err);
     return null;
   }
 }
@@ -136,6 +141,7 @@ function requireAuth(allowedRoles = []) {
 
 function redirectByRole(role) {
   if (role === 'admin') window.location.href = 'admin/dashboard.html';
+  else if (role === 'treasurer') window.location.href = 'treasurer/treasurer.html';
   else if (role === 'staff') window.location.href = 'staff/billing.html';
   else window.location.href = 'member/home.html';
 }
@@ -145,9 +151,11 @@ function logout() {
   localStorage.removeItem('village_water_user');
   localStorage.removeItem(CACHE_KEY);
   sessionStorage.removeItem(CACHE_KEY);
+  sessionStorage.removeItem('village_water_active_session_v6');
   const isSubfolder = window.location.pathname.includes('/admin/') ||
     window.location.pathname.includes('/staff/') ||
-    window.location.pathname.includes('/member/');
+    window.location.pathname.includes('/member/') ||
+    window.location.pathname.includes('/treasurer/');
   window.location.href = isSubfolder ? '../index.html' : 'index.html';
 }
 
@@ -161,7 +169,6 @@ function toggleMobileDrawer(show) {
   drawer.classList.toggle('hidden', !show);
 }
 
-// แปลงตัวเลขเป็นคำอ่านภาษาไทย (บาทถ้วน / สตางค์) สำหรับใบเสร็จทางการ
 function numberToThaiBahtText(amount) {
   const num = parseFloat(amount || 0).toFixed(2);
   const [intPart, decPart] = num.split('.');
@@ -194,7 +201,6 @@ function numberToThaiBahtText(amount) {
   return '(' + bahtText + ')';
 }
 
-// เปิดหน้าต่างใบเสร็จรับเงิน / ใบแจ้งหนี้แบบมืออาชีพ (รองรับทั้ง Admin, Staff และลูกบ้าน)
 function openBeautifulReceipt(bill, village = {}, bank = {}) {
   let modal = document.getElementById('beautiful-receipt-modal');
   if (!modal) {
@@ -216,7 +222,6 @@ function openBeautifulReceipt(bill, village = {}, bank = {}) {
 
   modal.innerHTML = `
     <div class="w-full max-w-2xl my-auto">
-      <!-- Action Toolbar (Hidden when printing) -->
       <div class="flex justify-between items-center bg-slate-800 text-white px-4 py-3 rounded-t-2xl no-print">
         <span class="text-sm font-semibold">📄 ตัวอย่างเอกสาร (${isPaid ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งหนี้'})</span>
         <div class="flex items-center gap-2">
@@ -229,11 +234,9 @@ function openBeautifulReceipt(bill, village = {}, bank = {}) {
         </div>
       </div>
 
-      <!-- Receipt Paper -->
       <div id="receipt-printable" class="receipt-paper bg-white p-6 md:p-8 rounded-b-2xl shadow-2xl border border-slate-200 text-slate-800">
         <div class="receipt-watermark ${watermarkColor}">${watermarkText}</div>
 
-        <!-- Top Header Banner -->
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b-2 border-blue-900 pb-5">
           <div class="flex items-center gap-3.5">
             <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-700 to-cyan-600 text-white flex items-center justify-center text-2xl shadow-md shrink-0">
@@ -254,7 +257,6 @@ function openBeautifulReceipt(bill, village = {}, bank = {}) {
           </div>
         </div>
 
-        <!-- Customer & Meter Box -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-5 bg-slate-50 p-4 rounded-xl border border-slate-200/80 text-xs md:text-sm">
           <div class="space-y-1">
             <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ข้อมูลผู้ใช้น้ำ (Customer)</p>
@@ -279,7 +281,6 @@ function openBeautifulReceipt(bill, village = {}, bank = {}) {
           </div>
         </div>
 
-        <!-- Itemized Charges Table -->
         <div class="overflow-hidden rounded-xl border border-slate-200 mb-5">
           <table class="w-full text-left border-collapse text-xs md:text-sm">
             <thead>
@@ -323,7 +324,6 @@ function openBeautifulReceipt(bill, village = {}, bank = {}) {
           </table>
         </div>
 
-        <!-- Footer: Payment Info / Signatures -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 text-xs text-slate-600">
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
             ${isPaid ? `
