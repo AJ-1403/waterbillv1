@@ -143,7 +143,7 @@ async function initializeSystemData() {
   // Remove the obsolete encrypted mock-data vault; Google Sheets is now authoritative.
   localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
   const token = sessionStorage.getItem(WATER_SESSION_KEY) || '';
-  if (!token) { appState = null; currentUser = null; return; }
+  if (!token) { appState = null; currentUser = null; sessionStorage.removeItem(STORAGE_KEY_SESSION); return; }
   try {
     const response = await waterLoadData();
     appState = waterMapData(response);
