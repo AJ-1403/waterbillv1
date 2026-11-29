@@ -224,3 +224,17 @@ function approveBillStatus(id,status,method) {
     return {status:'error',message:'ไม่พบบิล'};
   });
 }
+
+/**
+ * Run manually from the Apps Script editor after backing up the spreadsheet.
+ * Adds the optional payment_method field required to retain payment channel.
+ * This migration is intentionally NOT called automatically by the web app.
+ */
+function migrateBillsPaymentMethodColumn() {
+  const sheet = SS.getSheetByName('Bills');
+  if (!sheet) throw new Error('ไม่พบชีต Bills');
+  const headers = getHeaders(sheet);
+  if (headers.indexOf('payment_method') >= 0) return 'คอลัมน์ payment_method มีอยู่แล้ว';
+  sheet.getRange(1, headers.length + 1).setValue('payment_method');
+  return 'เพิ่มคอลัมน์ payment_method แล้ว';
+}
