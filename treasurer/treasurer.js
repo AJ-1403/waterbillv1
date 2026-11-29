@@ -24,29 +24,23 @@ function toggleTrSidebar(show) {
 document.getElementById('treasurer-gate-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('tg-user').value.trim();
-  const pwd = document.getElementById('tg-pass').value.trim();
-  const inputHash = await sha256Hash(pwd);
-
-  const foundUser = appState.users.find(
-    (u) => u.username === uname && u.passwordHash === inputHash && ['treasurer', 'admin'].includes(u.role)
-  );
-
-  if (!foundUser) {
-    await recordAuditLog('เข้าสู่หน้าเหรัญญิกไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('เฉพาะเหรัญญิกหรือผู้ดูแลระบบเท่านั้นที่เข้าถึงหน้านี้ได้', 'error');
-    return;
-  }
-
-  const sessionObj = {
-    id: foundUser.id,
-    username: foundUser.username,
-    fullName: foundUser.fullName,
-    role: foundUser.role,
-    position: foundUser.position
-  };
-  await saveEncryptedSession(sessionObj);
-  await recordAuditLog('เข้าสู่หน้าเหรัญญิกแยก', `${foundUser.fullName} (${getRoleLabel(foundUser.role)})`);
-  enterTreasurerPortal();
+  const pwd = document.getElementById('tg-pass').value;
+  try {
+    const rawUser = await waterLogin(uname, pwd);
+    const role = rawUser.role === 'resident' ? 'member' : rawUser.role;
+    if (!['treasurer', 'admin'].includes(role)) {
+      await waterLogout();
+      throw new Error('เฉพาะเหรัญญิกหรือผู้ดูแลระบบเท่านั้นที่เข้าถึงหน้านี้ได้');
+    }
+    appState = waterMapData(await waterLoadData());
+    currentUser = {
+      id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
+      username: String(rawUser.username || ''), fullName: String(rawUser.full_name || ''),
+      role, position: rawUser.position || ''
+    };
+    await saveEncryptedSession(currentUser);
+    enterTreasurerPortal();
+  } catch (error) { showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error'); }
 });
 
 function enterTreasurerPortal() {
@@ -61,8 +55,9 @@ function enterTreasurerPortal() {
 
 async function treasurerLogout() {
   await recordAuditLog('ออกจากระบบจากหน้าเหรัญญิก', currentUser?.fullName || '');
+  await waterLogout();
   await saveEncryptedSession(null);
-  window.location.href = 'index.html';
+  window.location.href = '../index.html';
 }
 
 function updatePendingSlipsBadge() {
@@ -277,11 +272,13 @@ async function approveTrBill(billId, isApproved) {
   const b = appState.bills.find((x) => x.billId === billId);
   if (!b) return;
   if (isApproved) {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: b.paymentMethod || 'โอนเงิน' });
     b.status = 'ชำระแล้ว';
     b.verifiedBy = currentUser.fullName;
     await recordAuditLog('เหรัญญิกอนุมัติสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${b.billId} สำเร็จ`, 'success');
   } else {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: b.paymentMethod || 'โอนเงิน' });
     b.status = 'รอชำระเงิน';
     b.verifiedBy = '';
     await recordAuditLog('เหรัญญิกปฏิเสธสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo}`);
@@ -388,6 +385,10 @@ function openTrRemitModal() {
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
     const note = document.getElementById('tr-rem-note').value.trim();
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    }});
     appState.remittances.unshift({
       id: 'REM-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -461,6 +462,11 @@ function renderTrReconcile(container) {
     const note = document.getElementById('rec-note').value.trim();
     const diff = +((countedCash + bankBalance) - m.netFundBalance).toFixed(2);
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
+      reconciliation_id: 'REC-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      system_balance: String(m.netFundBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
+      diff: String(diff), note, auditor: currentUser.fullName
+    }});
     appState.reconciliations.unshift({
       id: 'REC-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -533,6 +539,10 @@ function renderTrLedger(container) {
     const category = document.getElementById('trl-cat').value.trim();
     const amount = parseFloat(document.getElementById('trl-amt').value);
     const note = document.getElementById('trl-note').value.trim();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
+      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    }});
     appState.otherTransactions.unshift({
       id: 'TRX-' + Date.now(),
       date: new Date().toLocaleDateString('th-TH'),
