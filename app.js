@@ -560,8 +560,11 @@ function renderBillingCreateView(container) {
             <label class="block text-xs font-semibold text-slate-700 mb-1">เลือกบ้านเลขที่ผู้ใช้น้ำ *</label>
             <select id="bill-member-select" onchange="onSelectMemberForBill()" required class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
               <option value="">-- กรุณาเลือกบ้านเลขที่ --</option>
-              ${appState.members.map((m) => `<option value="${m.id}">${m.houseNo} - ${m.fullName} (มิเตอร์เดิม: ${m.lastMeter})</option>`).join('')}
+              ${appState.members.length > 0
+                ? appState.members.map((m) => `<option value="${m.id}">${m.houseNo} - ${m.fullName} (มิเตอร์เดิม: ${m.lastMeter})</option>`).join('')
+                : '<option disabled>ยังไม่มีข้อมูลสมาชิกในระบบ กรุณาเพิ่มที่หน้า "ข้อมูลลูกบ้าน"</option>'}
             </select>
+            ${appState.members.length === 0 ? '<p class="text-[10px] text-red-500 mt-1">⚠️ ยังไม่มีข้อมูลผู้ใช้น้ำในระบบ กรุณาเพิ่มสมาชิกที่หน้า "ข้อมูลลูกบ้าน" ก่อนออกบิล</p>' : ''}
           </div>
 
           <div class="grid grid-cols-2 gap-3">

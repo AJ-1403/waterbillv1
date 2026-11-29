@@ -275,7 +275,10 @@ function closeModal() {
 function toCamelCase(obj) {
   const result = {};
   for (const [key, val] of Object.entries(obj)) {
-    const camelKey = key.replace(/(_[a-z])/g, (m) => m.toUpperCase().replace('_', ''));
+    // แปลง snake_case → camelCase เช่น member_id → memberId, full_name → fullName
+    let camelKey = key.replace(/([-_][a-z])/g, (m) => m.toUpperCase().replace(/[-_]/g, ''));
+    // ถ้า key ว่างหรือมีตัวอักษรพิเศษ ให้ใช้ key เดิม
+    if (!camelKey) camelKey = key;
     result[camelKey] = val;
   }
   return result;
@@ -285,38 +288,49 @@ async function syncFromCloudIfAvailable() {
   if (typeof apiCall !== 'function') return false;
   try {
     const res = await apiCall('getAllData', {}, { showLoader: false, silent: true });
-    if (res && res.status === 'success') {
-      // โหลดข้อมูลตั้งค่าหมู่บ้าน
-      if (res.village && res.village.village_name) {
-        appState.village.name = res.village.village_name;
-        appState.village.address = res.village.address || appState.village.address;
-        appState.village.phone = res.village.phone || appState.village.phone;
-        appState.village.billFooter = res.village.bill_header || appState.village.billFooter;
-      }
-      if (res.bank && res.bank.bank_name) {
-        appState.bank.bankName = res.bank.bank_name;
-        appState.bank.accountName = res.bank.account_name || appState.bank.accountName;
-        appState.bank.accountNo = res.bank.account_no || appState.bank.accountNo;
-      }
-      if (res.rates && res.rates.price_per_unit !== undefined) {
-        appState.rates.pricePerUnit = Number(res.rates.price_per_unit);
-        appState.rates.serviceFee = Number(res.rates.service_fee || 0);
-        appState.rates.meterFee = Number(res.rates.meter_fee || 0);
-        appState.rates.vatPercent = Number(res.rates.vat_percent || 7);
-      }
-
-      // โหลดข้อมูลหลักจาก Google Sheet (แปลง snake_case → camelCase)
-      if (Array.isArray(res.users)) appState.users = res.users.map(toCamelCase);
-      if (Array.isArray(res.members)) appState.members = res.members.map(toCamelCase);
-      if (Array.isArray(res.bills)) appState.bills = res.bills.map(toCamelCase);
-      if (Array.isArray(res.remittances)) appState.remittances = res.remittances.map(toCamelCase);
-      if (Array.isArray(res.otherTransactions)) appState.otherTransactions = res.otherTransactions.map(toCamelCase);
-
-      await saveEncryptedState();
-      return true;
+    if (!res) {
+      console.warn('syncFromCloud: API คืนค่า null (อาจไม่มีการเชื่อมต่ออินเทอร์เน็ต)');
+      return false;
     }
-  } catch (e) {}
-  return false;
+    if (res.status !== 'success') {
+      console.warn('syncFromCloud: API คืน error:', res.message);
+      return false;
+    }
+
+    // โหลดข้อมูลตั้งค่าหมู่บ้าน
+    if (res.village && res.village.village_name) {
+      appState.village.name = res.village.village_name;
+      appState.village.address = res.village.address || appState.village.address;
+      appState.village.phone = res.village.phone || appState.village.phone;
+      appState.village.billFooter = res.village.bill_header || appState.village.billFooter;
+    }
+    if (res.bank && res.bank.bank_name) {
+      appState.bank.bankName = res.bank.bank_name;
+      appState.bank.accountName = res.bank.account_name || appState.bank.accountName;
+      appState.bank.accountNo = res.bank.account_no || appState.bank.accountNo;
+    }
+    if (res.rates && res.rates.price_per_unit !== undefined) {
+      appState.rates.pricePerUnit = Number(res.rates.price_per_unit);
+      appState.rates.serviceFee = Number(res.rates.service_fee || 0);
+      appState.rates.meterFee = Number(res.rates.meter_fee || 0);
+      appState.rates.vatPercent = Number(res.rates.vat_percent || 7);
+    }
+
+    // โหลดข้อมูลหลักจาก Google Sheet (แปลง snake_case → camelCase)
+    if (Array.isArray(res.users)) appState.users = res.users.map(toCamelCase);
+    if (Array.isArray(res.members)) appState.members = res.members.map(toCamelCase);
+    if (Array.isArray(res.bills)) appState.bills = res.bills.map(toCamelCase);
+    if (Array.isArray(res.remittances)) appState.remittances = res.remittances.map(toCamelCase);
+    if (Array.isArray(res.otherTransactions)) appState.otherTransactions = res.otherTransactions.map(toCamelCase);
+
+    console.log('syncFromCloud: โหลดข้อมูลแล้ว → users:', appState.users.length, 'members:', appState.members.length, 'bills:', appState.bills.length);
+
+    await saveEncryptedState();
+    return true;
+  } catch (e) {
+    console.error('syncFromCloud error:', e);
+    return false;
+  }
 }
 
 async function syncBillApprovalToCloud(billId, status, paymentMethod) {
