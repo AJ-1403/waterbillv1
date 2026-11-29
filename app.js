@@ -287,6 +287,8 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   }
 
   const user = normalizeApiUser(res.user);
+  // เก็บ session_token จาก API ไว้ใช้เรียก request ครั้งต่อไป
+  if (res.session_token) user.session_token = res.session_token;
   if (!user.active) {
     showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
     return;

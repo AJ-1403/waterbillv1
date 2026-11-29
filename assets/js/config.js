@@ -73,6 +73,7 @@ async function apiCall(action, payload = {}, options = { showLoader: true, silen
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action,
+        session_token: user ? (user.session_token || '') : '',
         requester_id: user ? (user.user_id || user.id) : '',
         ...payload
       })
