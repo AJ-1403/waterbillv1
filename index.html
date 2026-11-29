@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, " />
   <meta name="theme-color" content="#1d4ed8" />
   <title>ระบบบริหารจัดการและออกบิลค่าน้ำประปาหมู่บ้าน (V5)</title>
   <link rel="manifest" href="manifest.json" />
@@ -33,53 +33,19 @@
       </div>
 
       <div class="p-6 sm:p-7 space-y-5">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-2">เลือกบทบาทผู้ใช้งาน (จำลองการเข้าสู่ระบบหรือกรอกรหัส)</label>
-          <div class="grid grid-cols-2 gap-2" id="role-quick-buttons">
-            <button type="button" onclick="selectLoginPreset('admin', '1234')" class="preset-btn border-2 border-theme-primary bg-theme-light text-theme-primary p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
-              <span class="w-8 h-8 rounded-lg bg-theme-primary text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-user-shield"></i></span>
-              <div>
-                <div class="text-xs font-bold">ผู้ดูแลระบบ</div>
-                <div class="text-[10px] opacity-75">Admin (1234)</div>
-              </div>
-            </button>
-            <button type="button" onclick="selectLoginPreset('treasurer', '1234')" class="preset-btn border border-slate-200 hover:border-emerald-400 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
-              <span class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-coins"></i></span>
-              <div>
-                <div class="text-xs font-bold text-slate-800">เหรัญญิก (หน้าแยก)</div>
-                <div class="text-[10px] text-emerald-600 font-semibold">Treasurer (1234)</div>
-              </div>
-            </button>
-            <button type="button" onclick="selectLoginPreset('staff', '1234')" class="preset-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
-              <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-file-invoice"></i></span>
-              <div>
-                <div class="text-xs font-bold text-slate-800">พนักงานออกบิล</div>
-                <div class="text-[10px] text-slate-500">Staff (1234)</div>
-              </div>
-            </button>
-            <button type="button" onclick="selectLoginPreset('99/1', '1234')" class="preset-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left transition flex items-center gap-2.5">
-              <span class="w-8 h-8 rounded-lg bg-cyan-600 text-white flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-house-user"></i></span>
-              <div>
-                <div class="text-xs font-bold text-slate-800">สมาชิก/ผู้ใช้น้ำ</div>
-                <div class="text-[10px] text-slate-500">บ้าน 99/1 (1234)</div>
-              </div>
-            </button>
-          </div>
-        </div>
-
         <form id="login-form" class="space-y-3.5">
           <div>
             <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username) หรือ บ้านเลขที่</label>
             <div class="relative">
               <i class="fa-solid fa-user absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
-              <input type="text" id="login-username" value="admin" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="กรอกชื่อผู้ใช้หรือบ้านเลขที่" />
+              <input type="text" id="login-username" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="กรอกชื่อผู้ใช้หรือบ้านเลขที่" />
             </div>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 mb-1">รหัสผ่าน / PIN (ตรวจสอบด้วย SHA-256 Hash)</label>
             <div class="relative">
               <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
-              <input type="password" id="login-password" value="1234" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••" />
+              <input type="password" id="login-password" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••" />
             </div>
           </div>
           <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
@@ -190,6 +156,7 @@
     <div id="global-modal-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-auto"></div>
   </div>
 
+  <script src="api.js"></script>
   <script src="crypto.js"></script>
   <script src="app.js"></script>
 </body>
