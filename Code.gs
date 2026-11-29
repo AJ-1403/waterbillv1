@@ -69,7 +69,7 @@ function handleRequest(e) {
     switch (action) {
       case 'getAllData': result = getAllData(requester, payload.includeSlips); break;
       case 'saveFinanceRecord':
-        if (!requireRole(requester, ['admin','treasurer','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์บันทึกรายการการเงิน'});
+        if (!requireRole(requester, ['admin','treasurer'])) return jsonOutput({status:'error',message:'เฉพาะ Admin หรือ Treasurer เท่านั้น'});
         result = saveFinanceRecord(payload.record_type, payload.data); break;
       case 'recordAuditLog': result = appendAuditLog(requester, payload.action_name, payload.detail, payload.log_status); break;
       case 'getSlip': result = getBillSlip(requester, payload.bill_id); break;
@@ -137,9 +137,12 @@ function getAllData(user, includeSlips) {
     if (!includeSlips && String(b.slip_url || '').startsWith('data:image')) b.slip_url = 'HAS_SLIP';
     return b;
   });
+  const canViewFinance = requireRole(user, ['admin','treasurer']);
   return {status:'success', users, bank:sheetToJSON('Bank')[0] || {}, village:sheetToJSON('Village')[0] || {}, rates:sheetToJSON('Rates')[0] || {}, bills,
-    remittances:optionalSheetToJSON('Remittances'), other_transactions:optionalSheetToJSON('OtherTransactions'),
-    reconciliations:optionalSheetToJSON('Reconciliations'), audit_logs:optionalSheetToJSON('AuditLogs')};
+    remittances:canViewFinance ? optionalSheetToJSON('Remittances') : [],
+    other_transactions:canViewFinance ? optionalSheetToJSON('OtherTransactions') : [],
+    reconciliations:canViewFinance ? optionalSheetToJSON('Reconciliations') : [],
+    audit_logs:canViewFinance ? optionalSheetToJSON('AuditLogs') : []};
 }
 function getBillSlip(user, billId) {
   const bill = sheetToJSON('Bills').find(b => String(b.bill_id) === String(billId));
