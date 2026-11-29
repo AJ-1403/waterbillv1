@@ -1046,7 +1046,7 @@ function renderMembersMasterView(container) {
                 <td class="p-3 font-medium">${m.fullName}</td>
                 <td class="p-3 text-slate-600">${m.phone || '-'}</td>
                 <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
-                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Encrypted</span></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Hash</span></td>
               </tr>
             `).join('')}
           </tbody>
@@ -1068,7 +1068,7 @@ function openAddMemberModal() {
         <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล</label><input type="text" id="nm-name" required class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เบอร์โทรศัพท์</label><input type="text" id="nm-phone" class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เลขมิเตอร์เริ่มต้น</label><input type="number" id="nm-meter" value="0" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (เข้ารหัส SHA-256)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
+        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (จัดเก็บเป็น Hash)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-theme-primary text-white rounded-xl text-xs font-semibold">บันทึกข้อมูลสมาชิก</button>
@@ -1080,8 +1080,9 @@ function openAddMemberModal() {
   document.getElementById('add-member-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const houseNo = document.getElementById('nm-house').value.trim();
+    const newUserId = 'U-' + Date.now();
     const newMember = {
-      id: 'U-' + Date.now(), userId: 'U-' + Date.now(),
+      id: newUserId, userId: newUserId,
       houseNo, username: houseNo,
       fullName: document.getElementById('nm-name').value.trim(),
       phone: document.getElementById('nm-phone').value.trim(),
