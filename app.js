@@ -1201,7 +1201,9 @@ function openResetUserPasswordModal(userId, fullName) {
     e.preventDefault();
     const user = appState.users.find((u) => u.id === userId);
     if (user) {
-      user.passwordHash = await sha256Hash(document.getElementById('rp-new').value.trim());
+      await waterApiRequest('resetPassword', {
+        target_user_id: userId, new_password: document.getElementById('rp-new').value
+      });
       await recordAuditLog('รีเซ็ตรหัสผ่านผู้ใช้งาน', `เปลี่ยนรหัสผ่านให้ ${fullName}`);
       closeModal();
       showToast('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
@@ -1280,12 +1282,12 @@ function renderSecuritySettingsView(container) {
             </div>
             <div>
               <h2 class="font-bold text-base text-slate-800">สถานะการเข้ารหัสข้อมูล (Web Crypto API)</h2>
-              <p class="text-xs text-emerald-600 font-semibold">กำลังทำงานเต็มรูปแบบ (Active &amp; Protected)</p>
+              <p class="text-xs text-emerald-600 font-semibold">ตรวจสอบสิทธิ์ฝั่งเซิร์ฟเวอร์ (Server-side)</p>
             </div>
           </div>
           <div class="space-y-2.5 text-xs text-slate-600">
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสฐานข้อมูล LocalStorage:</span><b class="font-mono text-slate-900">AES-GCM (256-bit)</b></div>
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมแฮชรหัสผ่านผู้ใช้งาน:</span><b class="font-mono text-slate-900">SHA-256 + Salted</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสการเชื่อมต่อข้อมูลหลัก:</span><b class="font-mono text-slate-900">Google Sheets API</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การยืนยันตัวตน:</span><b class="font-mono text-slate-900">Server Session Token</b></div>
             <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การอนุญาตสิทธิ์เข้าถึงข้อมูล (RBAC):</span><b class="text-emerald-700">แยกสิทธิ์ 4 ระดับชัดเจน</b></div>
           </div>
         </div>
@@ -1378,6 +1380,15 @@ function renderVillageSettingsView(container) {
     appState.bank.bankName = document.getElementById('vil-bank').value.trim();
     appState.bank.accountNo = document.getElementById('vil-accno').value.trim();
     appState.bank.accountName = document.getElementById('vil-accname').value.trim();
+    await waterApiRequest('saveVillage', { data: {
+      village_name: appState.village.name, address: appState.village.address,
+      phone: appState.village.phone, tax_id: appState.village.taxId || '',
+      bill_header: appState.village.billFooter
+    }});
+    await waterApiRequest('saveBank', { data: {
+      bank_id: 'B01', bank_name: appState.bank.bankName, account_name: appState.bank.accountName,
+      account_no: appState.bank.accountNo, qr_url: appState.bank.qrUrl || ''
+    }});
     document.getElementById('sidebar-village-name').innerText = appState.village.name;
     await recordAuditLog('แก้ไขข้อมูลหมู่บ้านและหัวบิล', appState.village.name);
     showToast('บันทึกข้อมูลหมู่บ้านเรียบร้อยแล้ว', 'success');
