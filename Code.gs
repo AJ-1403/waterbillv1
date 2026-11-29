@@ -206,8 +206,28 @@ function deleteRow(name,key,id) {
   });
 }
 function saveBillData(bill) {
-  if (!bill || !bill.bill_id || !bill.house_no) return {status:'error',message:'ข้อมูลบิลไม่ครบถ้วน'};
-  return upsertRow('Bills','bill_id',bill);
+  if (!bill || !bill.bill_id || !bill.house_no || !bill.user_id) return {status:'error',message:'ข้อมูลบิลไม่ครบถ้วน'};
+  return withWriteLock(() => {
+    const billSheet = SS.getSheetByName('Bills');
+    const userSheet = SS.getSheetByName('Users');
+    if (!billSheet || !userSheet) return {status:'error',message:'ไม่พบชีต Bills หรือ Users'};
+    const billValues = billSheet.getDataRange().getDisplayValues();
+    const billHeaders = getHeaders(billSheet);
+    const userValues = userSheet.getDataRange().getDisplayValues();
+    const userHeaders = getHeaders(userSheet);
+    const billIdIndex = billHeaders.indexOf('bill_id');
+    const userIdIndex = userHeaders.indexOf('user_id');
+    const meterIndex = userHeaders.indexOf('last_meter');
+    const currMeter = bill.curr_meter;
+    const userRow = userValues.findIndex((row, index) => index > 0 && String(row[userIdIndex]) === String(bill.user_id));
+    if (billIdIndex < 0 || userIdIndex < 0 || meterIndex < 0 || userRow < 1) return {status:'error',message:'ไม่พบผู้ใช้น้ำหรือคอลัมน์ที่จำเป็น'};
+    const billRow = billValues.findIndex((row, index) => index > 0 && String(row[billIdIndex]) === String(bill.bill_id));
+    const nextBillRow = billHeaders.map(header => bill[header] !== undefined ? String(bill[header]) : '');
+    if (billRow < 1) billSheet.appendRow(nextBillRow);
+    else billSheet.getRange(billRow + 1, 1, 1, billHeaders.length).setValues([billHeaders.map((header, i) => bill[header] !== undefined ? String(bill[header]) : billValues[billRow][i])]);
+    userSheet.getRange(userRow + 1, meterIndex + 1).setNumberFormat('@').setValue(String(currMeter));
+    return {status:'success',id:bill.bill_id};
+  });
 }
 function updateBillPayment(user,id,method,slip) {
   return withWriteLock(() => {
