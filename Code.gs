@@ -77,7 +77,7 @@ function handleRequest(e) {
         if (!requireRole(requester, ['admin']) && !(requester.role === 'staff' && payload.data && payload.data.role === 'resident')) {
           return jsonOutput({status:'error',message:'ไม่มีสิทธิ์จัดการบัญชีผู้ใช้นี้'});
         }
-        result = saveUserSecure(payload.data); break;
+        result = requester.role === 'staff' ? saveResidentSecure(payload.data) : saveUserSecure(payload.data); break;
       case 'updateMeterReading':
         if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์แก้ไขเลขมิเตอร์'});
         result = updateMeterReading(payload.user_id, payload.last_meter); break;
@@ -334,4 +334,18 @@ function updateMeterReading(userId, lastMeter) {
     }
     return {status:'error',message:'ไม่พบผู้ใช้น้ำ'};
   });
+}
+
+function saveResidentSecure(obj) {
+  if (!obj || typeof obj !== 'object' || String(obj.role) !== 'resident') return {status:'error',message:'เจ้าหน้าที่เพิ่มหรือแก้ไขได้เฉพาะบัญชีผู้ใช้น้ำ'};
+  const sheet = SS.getSheetByName('Users');
+  const values = sheet.getDataRange().getDisplayValues();
+  const headers = getHeaders(sheet);
+  const idIndex = headers.indexOf('user_id'), roleIndex = headers.indexOf('role');
+  const existing = values.findIndex((row, index) => index > 0 && String(row[idIndex]) === String(obj.user_id || ''));
+  if (existing > 0 && String(values[existing][roleIndex]) !== 'resident') return {status:'error',message:'ไม่อนุญาตให้เจ้าหน้าที่แก้ไขบัญชีที่ไม่ใช่ผู้ใช้น้ำ'};
+  if (existing < 0 && !obj.password) return {status:'error',message:'ต้องกำหนดรหัสผ่านสำหรับผู้ใช้น้ำใหม่'};
+  if (obj.password) obj.password = hashPassword(obj.password);
+  else delete obj.password;
+  return upsertRow('Users','user_id',obj);
 }
