@@ -105,7 +105,7 @@ function handleRequest(e) {
       case 'payBill': result = updateBillPayment(requester, payload.bill_id, payload.payment_method, payload.slip_base64); break;
       case 'approveBill':
         if (!requireRole(requester, ['admin','staff','treasurer'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์อนุมัติการชำระ'});
-        result = approveBillStatus(payload.bill_id, payload.status, payload.payment_method); break;
+        result = approveBillStatus(requester, payload.bill_id, payload.status, payload.payment_method, payload.collected_by); break;
       default: return jsonOutput({status:'error',message:'ไม่รองรับ action: ' + action});
     }
     return jsonOutput(result);
@@ -239,20 +239,20 @@ function updateBillPayment(user,id,method,slip) {
       if(user.role==='resident' && String(values[r][houseIdx])!==String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น'};
       const row=values[r]; row[statusIdx]='รอตรวจสอบ';
       const set=(key,val)=>{const i=headers.indexOf(key);if(i>=0)row[i]=val;};
-      set('slip_url',slip || ''); set('paid_date',Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss')); set('payment_method',method || 'โอนเงิน');
+      set('slip_ref',slip || ''); set('paid_date',Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss')); set('payment_method',method || 'โอนเงิน'); set('collected_by','โอนเข้าบัญชีหมู่บ้าน');
       sheet.getRange(r+1,1,1,headers.length).setValues([row]); return {status:'success'};
     }
     return {status:'error',message:'ไม่พบบิล'};
   });
 }
-function approveBillStatus(id,status,method) {
+function approveBillStatus(user,id,status,method,collectedBy) {
   return withWriteLock(() => {
     const sheet=SS.getSheetByName('Bills'), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet);
     const idIdx=headers.indexOf('bill_id'), statusIdx=headers.indexOf('status');
     for(let r=1;r<values.length;r++) if(String(values[r][idIdx])===String(id)){
       const row=values[r]; row[statusIdx]=status;
       const set=(key,val)=>{const i=headers.indexOf(key);if(i>=0)row[i]=val;};
-      if(status==='ชำระแล้ว'){set('paid_date',row[headers.indexOf('paid_date')] || Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss'));if(method)set('payment_method',method);}
+      if(status==='ชำระแล้ว'){const paidIndex=headers.indexOf('paid_date');set('paid_date',paidIndex>=0 && row[paidIndex] ? row[paidIndex] : Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss'));if(method)set('payment_method',method);if(collectedBy)set('collected_by',collectedBy);set('verified_by',String(user.full_name || user.username || ''));} else {set('verified_by','');}
       sheet.getRange(r+1,1,1,headers.length).setValues([row]); return {status:'success'};
     }
     return {status:'error',message:'ไม่พบบิล'};
@@ -267,10 +267,18 @@ function approveBillStatus(id,status,method) {
 function migrateBillsPaymentMethodColumn() {
   const sheet = SS.getSheetByName('Bills');
   if (!sheet) throw new Error('ไม่พบชีต Bills');
+  const required = ['payment_method','verified_by','collected_by','slip_ref'];
   const headers = getHeaders(sheet);
-  if (headers.indexOf('payment_method') >= 0) return 'คอลัมน์ payment_method มีอยู่แล้ว';
-  sheet.getRange(1, headers.length + 1).setValue('payment_method');
-  return 'เพิ่มคอลัมน์ payment_method แล้ว';
+  let nextColumn = headers.length + 1;
+  const added = [];
+  required.forEach(name => {
+    if (headers.indexOf(name) < 0) {
+      sheet.getRange(1, nextColumn).setValue(name);
+      nextColumn++;
+      added.push(name);
+    }
+  });
+  return added.length ? 'เพิ่มคอลัมน์: ' + added.join(', ') : 'คอลัมน์เพิ่มเติมมีครบแล้ว';
 }
 
 function optionalSheetToJSON(name) {
