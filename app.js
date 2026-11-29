@@ -585,7 +585,7 @@ function renderBillingCreateView(container) {
     const calc = recalcNewBill();
     const billingMonth = `${document.getElementById('bill-month').value}/${document.getElementById('bill-year').value}`;
     const newBill = {
-      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${String(appState.bills.length + 1).padStart(3, '0')}`,
+      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${Date.now()}`,
       billingMonth,
       houseNo: member.houseNo,
       memberName: member.fullName,
@@ -613,9 +613,6 @@ function renderBillingCreateView(container) {
       vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
       slip_url: '', paid_date: '', created_by: currentUser.fullName
     }});
-    await waterApiRequest('updateMeterReading', {
-      user_id: member.userId || member.id, last_meter: String(curr)
-    });
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
