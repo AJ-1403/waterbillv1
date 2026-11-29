@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body class="min-h-screen flex flex-col md:flex-row has-bottom-nav">
-  <!-- Mobile Top App Bar -->
   <header class="md:hidden mobile-top-bar bg-blue-950/95 text-white px-4 py-3 flex justify-between items-center shadow no-print">
     <div class="flex items-center gap-2">
       <span class="text-xl">💧</span>
@@ -28,7 +27,6 @@
     <button onclick="logout()" class="bg-red-600/90 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">ออก</button>
   </header>
 
-  <!-- Desktop Sidebar -->
   <aside class="hidden md:flex md:w-64 bg-blue-950 text-blue-100 flex-col shrink-0 no-print">
     <div class="p-5 border-b border-blue-900">
       <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 พนักงานออกบิล</h2>
@@ -86,10 +84,9 @@
 
   </main>
 
-  <!-- Mobile Bottom Navigation Bar -->
   <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
     <a href="billing.html" class="bottom-nav-item "><span class="nav-icon">📝</span><span>ออกบิล / สแกน</span></a>
-<a href="bills.html" class="bottom-nav-item active"><span class="nav-icon">🧾</span><span>รับเงิน / สลิป</span></a>
+<a href="bills.html" class="bottom-nav-item active"><span class="nav-icon">🧾</span><span>รับเงิน / ใบเสร็จ</span></a>
 <a href="dashboard.html" class="bottom-nav-item "><span class="nav-icon">📊</span><span>สรุปยอด</span></a>
 <a href="info.html" class="bottom-nav-item "><span class="nav-icon">ℹ️</span><span>ข้อมูลทั่วไป</span></a>
   </nav>
@@ -106,19 +103,23 @@
   </script>
   
 <script>
-  let bills = [];
-  function loadStaffBills() { fetchAppDataFast((res) => { bills = res.bills || []; renderStaffBills(); }); }
+  let bills = [], vInfo = {}, bInfo = {};
+  function loadStaffBills() { fetchAppDataFast((res) => { bills = res.bills || []; vInfo = res.village || {}; bInfo = res.bank || {}; renderStaffBills(); }); }
   function renderStaffBills() {
     const st = document.getElementById('filter-status').value;
     const list = st === 'ALL' ? bills : bills.filter(b => b.status === st);
     document.getElementById('staff-bills-body').innerHTML = list.map(b => {
       const badge = b.status === 'ชำระแล้ว' ? 'bg-emerald-100 text-emerald-700' : b.status === 'รอตรวจสอบ' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700';
-      let btns = '';
+      let btns = `<button onclick="openStaffReceipt('${b.bill_id}')" class="bg-blue-600 text-white px-2.5 py-1 rounded text-xs mr-1">🧾 ใบเสร็จ</button>`;
       if (b.status === 'รอตรวจสอบ') btns += `<button onclick="openVerify('${b.bill_id}')" class="bg-indigo-600 text-white px-2.5 py-1 rounded text-xs mr-1">ตรวจสลิป</button>`;
       if (b.status !== 'ชำระแล้ว') btns += `<button onclick="payCash('${b.bill_id}')" class="bg-emerald-600 text-white px-2.5 py-1 rounded text-xs mr-1">เงินสด</button>`;
       btns += `<button onclick="delStaffBill('${b.bill_id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs">ลบ</button>`;
       return `<tr class="border-b hover:bg-slate-50"><td class="p-3">${b.billing_month}</td><td class="p-3 font-bold">${b.house_no}</td><td class="p-3">${b.full_name}</td><td class="p-3 font-bold">${formatCurrency(b.total_amount)}</td><td class="p-3"><span class="px-2 py-1 rounded-full text-xs ${badge}">${b.status}</span></td><td class="p-3 whitespace-nowrap">${btns}</td></tr>`;
     }).join('');
+  }
+  function openStaffReceipt(id) {
+    const b = bills.find(x => x.bill_id === id);
+    if (b) openBeautifulReceipt(b, vInfo, bInfo);
   }
   async function payCash(billId) { if (confirm('ยืนยันรับชำระเงินสด?')) { await apiCall('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: 'เงินสด' }); loadStaffBills(); } }
   async function openVerify(billId) {

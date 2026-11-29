@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body class="min-h-screen flex flex-col md:flex-row has-bottom-nav">
-  <!-- Mobile Top App Bar -->
   <header class="md:hidden mobile-top-bar bg-slate-900/95 text-white px-4 py-3 flex justify-between items-center shadow no-print">
     <div class="flex items-center gap-2">
       <span class="text-xl">💧</span>
@@ -28,7 +27,6 @@
     <button onclick="logout()" class="bg-red-600/90 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">ออก</button>
   </header>
 
-  <!-- Desktop Sidebar (Grouped by Category) -->
   <aside class="hidden md:flex md:w-64 bg-slate-900 text-slate-200 flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
       <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ประปาหมู่บ้าน</h2>
@@ -51,11 +49,13 @@
     </div>
   </aside>
 
-  <!-- Main Workspace -->
   <main class="flex-1 p-4 md:p-6 overflow-y-auto">
     
-<div class="flex justify-between items-center mb-5">
-  <h1 class="text-xl md:text-2xl font-bold">ข้อมูลลูกบ้าน</h1>
+<div class="flex flex-wrap justify-between items-center mb-5 gap-2">
+  <div>
+    <h1 class="text-xl md:text-2xl font-bold">ข้อมูลลูกบ้าน</h1>
+    <p class="text-xs text-slate-500">🔒 รหัสผ่านถูกเข้ารหัส SHA-256 ไม่สามารถเปิดดูได้ (รีเซ็ตรหัสใหม่ได้เฉพาะ Admin)</p>
+  </div>
   <button onclick="openResModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs md:text-sm font-medium shadow">+ เพิ่มลูกบ้าน</button>
 </div>
 <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
@@ -63,7 +63,7 @@
     <thead>
       <tr class="bg-slate-100 border-b">
         <th class="p-3">บ้านเลขที่</th>
-        <th class="p-3">Password</th>
+        <th class="p-3">สถานะรหัสผ่าน</th>
         <th class="p-3">ชื่อ-นามสกุล</th>
         <th class="p-3">มิเตอร์ล่าสุด</th>
         <th class="p-3">จัดการ</th>
@@ -72,13 +72,18 @@
     <tbody id="res-body"></tbody>
   </table>
 </div>
+
+<!-- Add / Edit Resident Modal -->
 <div id="res-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
   <div class="bg-white rounded-2xl p-6 w-full max-w-md text-sm">
-    <h3 class="text-lg font-bold mb-4">เพิ่ม / แก้ไขข้อมูลลูกบ้าน</h3>
+    <h3 id="res-modal-title" class="text-lg font-bold mb-4">เพิ่มข้อมูลลูกบ้าน</h3>
     <form id="res-form" class="space-y-3">
       <input type="hidden" id="r-id">
       <div><label>บ้านเลขที่ (ใช้เป็น Username ล็อกอิน)</label><input type="text" id="r-house" required class="w-full border rounded-lg p-2"></div>
-      <div><label>รหัสผ่าน (Password)</label><input type="text" id="r-pass" required class="w-full border rounded-lg p-2"></div>
+      <div id="r-pass-group">
+        <label>กำหนดรหัสผ่านเริ่มต้น (จะถูกเข้ารหัสทันที)</label>
+        <input type="password" id="r-pass" placeholder="อย่างน้อย 4 ตัวอักษร" class="w-full border rounded-lg p-2">
+      </div>
       <div><label>ชื่อ-นามสกุล</label><input type="text" id="r-name" required class="w-full border rounded-lg p-2"></div>
       <div><label>เบอร์โทรศัพท์</label><input type="text" id="r-phone" class="w-full border rounded-lg p-2"></div>
       <div><label>เลขมิเตอร์เริ่มต้น / ล่าสุด</label><input type="number" id="r-meter" value="0" class="w-full border rounded-lg p-2"></div>
@@ -90,9 +95,31 @@
   </div>
 </div>
 
+<!-- Admin-Only Password Reset Modal -->
+<div id="reset-pass-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-sm text-sm">
+    <h3 class="text-lg font-bold text-slate-800 mb-1">🔑 รีเซ็ตรหัสผ่านใหม่</h3>
+    <p id="reset-target-label" class="text-xs text-slate-500 mb-4"></p>
+    <form id="reset-pass-form" class="space-y-3">
+      <input type="hidden" id="reset-user-id">
+      <div>
+        <label class="block font-medium mb-1">ตั้งรหัสผ่านใหม่</label>
+        <input type="password" id="reset-new-pass" required minlength="4" placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัว)" class="w-full border rounded-lg p-2.5">
+      </div>
+      <div>
+        <label class="block font-medium mb-1">ยืนยันรหัสผ่านใหม่</label>
+        <input type="password" id="reset-confirm-pass" required minlength="4" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" class="w-full border rounded-lg p-2.5">
+      </div>
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeResetModal()" class="px-4 py-2 border rounded-lg">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium">ยืนยันเปลี่ยนรหัสผ่าน</button>
+      </div>
+    </form>
+  </div>
+</div>
+
   </main>
 
-  <!-- Mobile Bottom Navigation Bar -->
   <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
     <a href="dashboard.html" class="bottom-nav-item "><span class="nav-icon">📊</span><span>ภาพรวม</span></a>
 <a href="bills.html" class="bottom-nav-item "><span class="nav-icon">🧾</span><span>บิลค่าน้ำ</span></a>
@@ -101,7 +128,6 @@
 <button onclick="toggleMobileDrawer(true)" class="bottom-nav-item "><span class="nav-icon">☰</span><span>เพิ่มเติม</span></button>
   </nav>
 
-  <!-- Mobile "More" Drawer (Staff, Settings, Logout) -->
   <div id="mobile-more-drawer" class="fixed inset-0 bg-black/50 z-50 hidden flex-col justify-end md:hidden no-print" onclick="if(event.target===this) toggleMobileDrawer(false)">
     <div class="bg-white rounded-t-2xl p-5 space-y-2 shadow-2xl">
       <div class="flex justify-between items-center border-b pb-3 mb-2">
@@ -139,34 +165,73 @@
       document.getElementById('res-body').innerHTML = residents.map(r => `
         <tr class="border-b hover:bg-slate-50">
           <td class="p-3 font-bold text-blue-700">${r.house_no}</td>
-          <td class="p-3 font-mono">${r.password || '****'}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700 border">🔒 เข้ารหัสแล้ว</span></td>
           <td class="p-3">${r.full_name}</td>
           <td class="p-3">${r.last_meter || 0}</td>
           <td class="p-3 space-x-1 whitespace-nowrap">
+            <button onclick="openResetModal('${r.user_id}', 'บ้านเลขที่ ${r.house_no} (${r.full_name})')" class="bg-indigo-600 text-white px-2.5 py-1 rounded text-xs">🔑 รีเซ็ตรหัส</button>
             <button onclick="editRes('${r.user_id}')" class="bg-amber-500 text-white px-2.5 py-1 rounded text-xs">แก้</button>
             <button onclick="delRes('${r.user_id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs">ลบ</button>
           </td>
         </tr>`).join('');
     });
   }
-  function openResModal() { document.getElementById('res-form').reset(); document.getElementById('r-id').value = ''; document.getElementById('res-modal').classList.replace('hidden', 'flex'); }
+  function openResModal() {
+    document.getElementById('res-form').reset();
+    document.getElementById('r-id').value = '';
+    document.getElementById('res-modal-title').innerText = 'เพิ่มข้อมูลลูกบ้าน';
+    document.getElementById('r-pass-group').classList.remove('hidden');
+    document.getElementById('r-pass').required = true;
+    document.getElementById('res-modal').classList.replace('hidden', 'flex');
+  }
   function closeResModal() { document.getElementById('res-modal').classList.replace('flex', 'hidden'); }
   function editRes(id) {
-    const r = residents.find(x => x.user_id === id); openResModal();
-    document.getElementById('r-id').value = r.user_id; document.getElementById('r-house').value = r.house_no;
-    document.getElementById('r-pass').value = r.password || ''; document.getElementById('r-name').value = r.full_name;
-    document.getElementById('r-phone').value = r.phone || ''; document.getElementById('r-meter').value = r.last_meter || 0;
+    const r = residents.find(x => x.user_id === id);
+    openResModal();
+    document.getElementById('res-modal-title').innerText = 'แก้ไขข้อมูลลูกบ้าน';
+    document.getElementById('r-pass-group').classList.add('hidden');
+    document.getElementById('r-pass').required = false;
+    document.getElementById('r-id').value = r.user_id;
+    document.getElementById('r-house').value = r.house_no;
+    document.getElementById('r-name').value = r.full_name;
+    document.getElementById('r-phone').value = r.phone || '';
+    document.getElementById('r-meter').value = r.last_meter || 0;
   }
   document.getElementById('res-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const house = document.getElementById('r-house').value.trim();
-    await apiCall('saveUser', { data: {
+    const payload = {
       user_id: document.getElementById('r-id').value, role: 'resident', username: house, house_no: house,
-      password: document.getElementById('r-pass').value.trim(), full_name: document.getElementById('r-name').value.trim(),
+      full_name: document.getElementById('r-name').value.trim(),
       phone: document.getElementById('r-phone').value.trim(), last_meter: document.getElementById('r-meter').value
-    }});
-    closeResModal(); loadResidents();
+    };
+    if (!payload.user_id) payload.password = document.getElementById('r-pass').value.trim();
+    const res = await apiCall('saveUser', { data: payload });
+    if (res && res.status === 'success') { closeResModal(); loadResidents(); }
   });
+
+  function openResetModal(userId, label) {
+    document.getElementById('reset-pass-form').reset();
+    document.getElementById('reset-user-id').value = userId;
+    document.getElementById('reset-target-label').innerText = 'บัญชีเป้าหมาย: ' + label;
+    document.getElementById('reset-pass-modal').classList.replace('hidden', 'flex');
+  }
+  function closeResetModal() { document.getElementById('reset-pass-modal').classList.replace('flex', 'hidden'); }
+  document.getElementById('reset-pass-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById('reset-new-pass').value.trim();
+    const p2 = document.getElementById('reset-confirm-pass').value.trim();
+    if (p1 !== p2) return alert('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+    const res = await apiCall('resetPassword', {
+      target_user_id: document.getElementById('reset-user-id').value,
+      new_password: p1
+    });
+    if (res && res.status === 'success') {
+      alert('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว');
+      closeResetModal();
+    }
+  });
+
   async function delRes(id) { if (confirm('ยืนยันการลบข้อมูลลูกบ้านนี้?')) { await apiCall('deleteUser', { id }); loadResidents(); } }
   loadResidents();
 </script>

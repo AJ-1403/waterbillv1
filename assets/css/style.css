@@ -13,7 +13,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Desktop Sidebar */
 .sidebar-link {
   display: flex;
   align-items: center;
@@ -23,11 +22,7 @@ body {
   transition: all 0.15s ease;
   font-size: 0.88rem;
 }
-
-.sidebar-link:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
+.sidebar-link:hover { background-color: rgba(255, 255, 255, 0.1); }
 .sidebar-link.active {
   background-color: #2563eb;
   color: #ffffff;
@@ -44,12 +39,9 @@ body {
   font-weight: 600;
 }
 
-/* Mobile Bottom Navigation Bar */
 .mobile-bottom-nav {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: 0; left: 0; right: 0;
   z-index: 40;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
@@ -70,19 +62,9 @@ body {
   transition: color 0.15s ease;
   flex: 1;
 }
+.bottom-nav-item .nav-icon { font-size: 1.25rem; line-height: 1.2; margin-bottom: 2px; }
+.bottom-nav-item.active { color: #2563eb; font-weight: 600; }
 
-.bottom-nav-item .nav-icon {
-  font-size: 1.25rem;
-  line-height: 1.2;
-  margin-bottom: 2px;
-}
-
-.bottom-nav-item.active {
-  color: #2563eb;
-  font-weight: 600;
-}
-
-/* Mobile Top App Bar */
 .mobile-top-bar {
   position: sticky;
   top: 0;
@@ -91,13 +73,41 @@ body {
   -webkit-backdrop-filter: blur(10px);
 }
 
+/* Official Receipt Watermark & Paper Styling */
+.receipt-paper {
+  position: relative;
+  background: #ffffff;
+  overflow: hidden;
+}
+.receipt-watermark {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  font-size: 3.5rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.08;
+  white-space: nowrap;
+}
+
 @media (max-width: 767px) {
-  .has-bottom-nav {
-    padding-bottom: calc(5rem + var(--sab));
-  }
+  .has-bottom-nav { padding-bottom: calc(5rem + var(--sab)); }
 }
 
 @media print {
-  .no-print, .mobile-bottom-nav, .mobile-top-bar { display: none !important; }
-  body { background: white; padding: 0; }
+  body * { visibility: hidden; }
+  #receipt-printable, #receipt-printable * { visibility: visible; }
+  #receipt-printable {
+    position: fixed;
+    left: 0; top: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0; padding: 12mm;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .no-print { display: none !important; }
 }

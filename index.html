@@ -40,7 +40,6 @@
       </button>
     </form>
 
-    <!-- PWA Install Banner (Android + iOS) -->
     <div id="pwa-install-banner" class="hidden mt-5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
       <div class="flex items-center justify-between gap-2">
         <div>
@@ -57,8 +56,9 @@
       </p>
     </div>
 
-    <div class="mt-5 pt-4 border-t text-xs text-slate-400 text-center">
-      * ลูกบ้านใช้ <b>บ้านเลขที่</b> เป็นชื่อผู้ใช้งานในการเข้าสู่ระบบ
+    <div class="mt-5 pt-4 border-t text-xs text-slate-400 text-center space-y-1">
+      <p>* ลูกบ้านใช้ <b>บ้านเลขที่</b> เป็นชื่อผู้ใช้งานในการเข้าสู่ระบบ</p>
+      <p class="text-[11px] text-slate-400">🔒 ระบบป้องกันรหัสผ่านด้วยการเข้ารหัส SHA-256 (ติดต่อ Admin หากลืมรหัสผ่าน)</p>
     </div>
   </div>
 
@@ -76,8 +76,6 @@
       if (res && res.status === 'success') {
         localStorage.setItem('village_water_user', JSON.stringify(res.user));
         redirectByRole(res.user.role);
-      } else {
-        alert(res?.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
       }
     });
   </script>

@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body class="min-h-screen flex flex-col md:flex-row has-bottom-nav">
-  <!-- Mobile Top App Bar -->
   <header class="md:hidden mobile-top-bar bg-slate-900/95 text-white px-4 py-3 flex justify-between items-center shadow no-print">
     <div class="flex items-center gap-2">
       <span class="text-xl">💧</span>
@@ -28,7 +27,6 @@
     <button onclick="logout()" class="bg-red-600/90 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">ออก</button>
   </header>
 
-  <!-- Desktop Sidebar (Grouped by Category) -->
   <aside class="hidden md:flex md:w-64 bg-slate-900 text-slate-200 flex-col shrink-0 no-print">
     <div class="p-5 border-b border-slate-800">
       <h2 class="text-lg font-bold text-white flex items-center gap-2">💧 ประปาหมู่บ้าน</h2>
@@ -51,7 +49,6 @@
     </div>
   </aside>
 
-  <!-- Main Workspace -->
   <main class="flex-1 p-4 md:p-6 overflow-y-auto">
     
 <h1 class="text-xl md:text-2xl font-bold mb-5">ตั้งค่าหมู่บ้าน / ธนาคาร / เรทค่าน้ำ</h1>
@@ -88,7 +85,6 @@
 
   </main>
 
-  <!-- Mobile Bottom Navigation Bar -->
   <nav class="md:hidden mobile-bottom-nav flex items-center justify-around no-print">
     <a href="dashboard.html" class="bottom-nav-item "><span class="nav-icon">📊</span><span>ภาพรวม</span></a>
 <a href="bills.html" class="bottom-nav-item "><span class="nav-icon">🧾</span><span>บิลค่าน้ำ</span></a>
@@ -97,7 +93,6 @@
 <button onclick="toggleMobileDrawer(true)" class="bottom-nav-item active"><span class="nav-icon">☰</span><span>เพิ่มเติม</span></button>
   </nav>
 
-  <!-- Mobile "More" Drawer (Staff, Settings, Logout) -->
   <div id="mobile-more-drawer" class="fixed inset-0 bg-black/50 z-50 hidden flex-col justify-end md:hidden no-print" onclick="if(event.target===this) toggleMobileDrawer(false)">
     <div class="bg-white rounded-t-2xl p-5 space-y-2 shadow-2xl">
       <div class="flex justify-between items-center border-b pb-3 mb-2">
