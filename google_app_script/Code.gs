@@ -26,8 +26,13 @@ function verifyPassword(inputPlain, storedPass) {
 
 function getRequester(requesterId) {
   if (!requesterId) return null;
+  // ค้นหาใน Users sheet ก่อน (admin, staff, treasurer)
   const users = sheetToJSON('Users');
-  return users.find(u => String(u.user_id) === String(requesterId)) || null;
+  let found = users.find(u => String(u.user_id) === String(requesterId)) || null;
+  if (found) return found;
+  // ถ้าไม่เจอ ค้นหาใน Members sheet (สมาชิกผู้ใช้น้ำ)
+  const members = sheetToJSON('Members');
+  return members.find(m => String(m.user_id) === String(requesterId) || String(m.member_id) === String(requesterId)) || null;
 }
 
 function handleRequest(e) {
@@ -159,14 +164,28 @@ function sanitizeUser(u) {
 }
 
 function loginUser(username, password) {
-  const sheet = SS.getSheetByName('Users');
+  // ค้นหาใน Users sheet ก่อน (admin, staff, treasurer)
+  const userResult = loginUserInSheet('Users', username, password);
+  if (userResult.status === 'success') return userResult;
+
+  // ถ้าไม่เจอ ค้นหาใน Members sheet (สมาชิกผู้ใช้น้ำ)
+  const memberResult = loginUserInSheet('Members', username, password);
+  if (memberResult.status === 'success') return memberResult;
+
+  return { status: 'error', message: 'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง' };
+}
+
+function loginUserInSheet(sheetName, username, password) {
+  const sheet = SS.getSheetByName(sheetName);
+  if (!sheet) return { status: 'error', message: 'ไม่พบ sheet ' + sheetName };
   const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return { status: 'error', message: 'ไม่พบข้อมูลผู้ใช้งานในระบบ' };
+  if (data.length <= 1) return { status: 'error', message: 'ไม่พบข้อมูลใน sheet ' + sheetName };
 
   const headers = data[0];
   const userIdx = headers.indexOf('username');
   const houseIdx = headers.indexOf('house_no');
   const passIdx = headers.indexOf('password');
+  const roleIdx = headers.indexOf('role');
 
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
@@ -181,10 +200,12 @@ function loginUser(username, password) {
       }
       let userObj = {};
       headers.forEach((h, idx) => userObj[h] = row[idx]);
+      // ถ้าเป็นสมาชิกและยังไม่มี role ให้กำหนดเป็น resident
+      if (sheetName === 'Members' && !userObj.role) userObj.role = 'resident';
       return { status: 'success', user: sanitizeUser(userObj) };
     }
   }
-  return { status: 'error', message: 'ชื่อผู้ใช้/บ้านเลขที่ หรือรหัสผ่านไม่ถูกต้อง' };
+  return { status: 'error', message: 'ไม่พบใน sheet ' + sheetName };
 }
 
 function getAllData(requester, includeSlips) {
@@ -193,6 +214,27 @@ function getAllData(requester, includeSlips) {
   const allUsers = sheetToJSON('Users').map(sanitizeUser);
   let visibleUsers = [];
   let allBills = sheetToJSON('Bills');
+
+  // --- อ่านข้อมูลสมาชิกจาก Members sheet ---
+  let allMembers = [];
+  try {
+    allMembers = sheetToJSON('Members').map(m => {
+      const clean = Object.assign({}, m);
+      delete clean.password;
+      return clean;
+    });
+  } catch (e) {
+    // Members sheet อาจยังไม่มี สร้าง array ว่าง
+    allMembers = [];
+  }
+
+  let visibleMembers = [];
+  if (requester.role === 'admin' || requester.role === 'treasurer' || requester.role === 'staff') {
+    visibleMembers = allMembers;
+  } else {
+    // Resident เห็นเฉพาะบ้านของตนเอง
+    visibleMembers = allMembers.filter(m => String(m.house_no) === String(requester.house_no));
+  }
 
   if (requester.role === 'admin' || requester.role === 'treasurer') {
     visibleUsers = allUsers;
@@ -216,6 +258,7 @@ function getAllData(requester, includeSlips) {
   return {
     status: 'success',
     users: visibleUsers,
+    members: visibleMembers,
     bank: sheetToJSON('Bank')[0] || {},
     village: sheetToJSON('Village')[0] || {},
     rates: sheetToJSON('Rates')[0] || {},
