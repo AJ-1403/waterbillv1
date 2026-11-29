@@ -1508,7 +1508,7 @@ function openMemberPayModal(billId) {
     b.slipRef = ref;
 
     if (method === 'เงินสด') {
-      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method });
+      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method, collected_by: currentUser.fullName });
       b.status = 'ชำระแล้ว';
       b.collectedBy = currentUser.fullName;
       b.verifiedBy = currentUser.role === 'treasurer' ? currentUser.fullName : 'รอเหรัญญิกรับยอดนำส่ง';
