@@ -205,62 +205,28 @@ function updateTopHeader(routeId) {
   `;
 }
 
-function selectLoginPreset(username, password) {
-  document.getElementById('login-username').value = username;
-  document.getElementById('login-password').value = password;
-}
-
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('login-username').value.trim();
-  const pwd = document.getElementById('login-password').value.trim();
-  const inputHash = await sha256Hash(pwd);
-
-  let foundUser = appState.users.find((u) => u.username === uname && u.passwordHash === inputHash);
-  let loggedInUser = null;
-
-  if (foundUser) {
-    if (!foundUser.active) {
-      showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
-      return;
-    }
-    loggedInUser = {
-      id: foundUser.id,
-      username: foundUser.username,
-      fullName: foundUser.fullName,
-      role: foundUser.role,
-      position: foundUser.position
+  const pwd = document.getElementById('login-password').value;
+  const button = e.submitter;
+  if (button) button.disabled = true;
+  try {
+    const rawUser = await waterLogin(uname, pwd);
+    const user = {
+      id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
+      username: String(rawUser.username || rawUser.house_no || ''),
+      houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
+      role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
     };
-  } else {
-    const foundMember = appState.members.find((m) => (m.username === uname || m.houseNo === uname) && m.passwordHash === inputHash);
-    if (foundMember) {
-      loggedInUser = {
-        id: foundMember.id,
-        username: foundMember.username,
-        houseNo: foundMember.houseNo,
-        fullName: foundMember.fullName,
-        role: 'member',
-        position: `สมาชิกบ้านเลขที่ ${foundMember.houseNo}`
-      };
-    }
-  }
-
-  if (!loggedInUser) {
-    await recordAuditLog('พยายามเข้าสู่ระบบไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', 'error');
-    return;
-  }
-
-  await saveEncryptedSession(loggedInUser);
-  await recordAuditLog('เข้าสู่ระบบสำเร็จ', `เข้าใช้งานด้วยสิทธิ์ ${getRoleLabel(loggedInUser.role)}`, 'สำเร็จ');
-
-  // If treasurer logs in directly, redirect seamlessly to dedicated treasurer.html
-  if (loggedInUser.role === 'treasurer') {
-    window.location.href = 'treasurer.html';
-    return;
-  }
-
-  enterApplication();
+    appState = waterMapData(await waterLoadData());
+    currentUser = user;
+    await saveEncryptedSession(user);
+    if (user.role === 'treasurer') { window.location.href = 'treasurer.html'; return; }
+    enterApplication();
+  } catch (error) {
+    showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
+  } finally { if (button) button.disabled = false; }
 });
 
 function enterApplication() {
@@ -316,6 +282,7 @@ async function lockSessionNow(isAuto = false) {
   if (currentUser) {
     await recordAuditLog(isAuto ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย', 'สำเร็จ');
   }
+  await waterLogout();
   await saveEncryptedSession(null);
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
   document.getElementById('app-shell').classList.add('hidden');
@@ -638,6 +605,19 @@ function renderBillingCreateView(container) {
       slipRef: ''
     };
 
+    await waterApiRequest('saveBill', { data: {
+      bill_id: newBill.billId, billing_month: newBill.billingMonth, house_no: newBill.houseNo,
+      user_id: member.userId || member.id, full_name: member.fullName, prev_meter: prev,
+      curr_meter: curr, units: calc.units, water_cost: calc.waterCost,
+      service_fee: Number(appState.rates.serviceFee || 0), meter_fee: Number(appState.rates.meterFee || 0),
+      vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
+      slip_url: '', paid_date: '', created_by: currentUser.fullName
+    }});
+    await waterApiRequest('saveUser', { data: {
+      user_id: member.userId || member.id, username: member.username, role: 'resident',
+      full_name: member.fullName, house_no: member.houseNo, phone: member.phone,
+      meter_no: member.meterNo, last_meter: String(curr)
+    }});
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
@@ -844,11 +824,13 @@ async function verifyPayerBill(billId, isApproved) {
   if (!bill) return;
 
   if (isApproved) {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'ชำระแล้ว';
     bill.verifiedBy = currentUser.fullName;
     await recordAuditLog('อนุมัติการชำระเงิน (ตรวจสอบคนจ่ายเงิน)', `บิล ${bill.billId} บ้าน ${bill.houseNo} ยอด ${formatMoney(bill.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${bill.billId} เรียบร้อยแล้ว`, 'success');
   } else {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'รอชำระเงิน';
     bill.verifiedBy = '';
     await recordAuditLog('ปฏิเสธหลักฐานการชำระเงิน', `บิล ${bill.billId} บ้าน ${bill.houseNo} ส่งกลับสถานะรอชำระเงิน`);
@@ -1550,7 +1532,12 @@ window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
   await initializeSystemData();
   const savedSession = await loadEncryptedSession();
-  if (savedSession) {
+  if (savedSession && appState) {
+    currentUser = savedSession;
     enterApplication();
+  } else {
+    currentUser = null;
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('app-shell').classList.add('hidden');
   }
 });
