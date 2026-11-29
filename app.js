@@ -260,57 +260,46 @@ function updateTopHeader(routeId) {
   `;
 }
 
-function selectLoginPreset(username, password) {
-  document.getElementById('login-username').value = username;
-  document.getElementById('login-password').value = password;
+function normalizeApiUser(u) {
+  return {
+    id: u.user_id || u.id,
+    username: u.username,
+    fullName: u.full_name || u.fullName,
+    role: u.role,
+    position: u.position,
+    houseNo: u.house_no || u.houseNo,
+    active: u.active !== undefined ? u.active : true
+  };
 }
 
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('login-username').value.trim();
   const pwd = document.getElementById('login-password').value.trim();
-  const inputHash = await sha256Hash(pwd);
 
-  let foundUser = appState.users.find((u) => u.username === uname && u.passwordHash === inputHash);
-  let loggedInUser = null;
+  // ส่งไปยัง Google Apps Script API เพื่อตรวจสอบกับ Google Sheet โดยตรง (ไม่ใช้ข้อมูลจำลองในเครื่อง)
+  const res = await apiCall('login', { username: uname, password: pwd }, { showLoader: true });
 
-  if (foundUser) {
-    if (!foundUser.active) {
-      showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
-      return;
-    }
-    loggedInUser = {
-      id: foundUser.id,
-      username: foundUser.username,
-      fullName: foundUser.fullName,
-      role: foundUser.role,
-      position: foundUser.position
-    };
-  } else {
-    const foundMember = appState.members.find((m) => (m.username === uname || m.houseNo === uname) && m.passwordHash === inputHash);
-    if (foundMember) {
-      loggedInUser = {
-        id: foundMember.id,
-        username: foundMember.username,
-        houseNo: foundMember.houseNo,
-        fullName: foundMember.fullName,
-        role: 'member',
-        position: `สมาชิกบ้านเลขที่ ${foundMember.houseNo}`
-      };
-    }
-  }
-
-  if (!loggedInUser) {
+  if (!res || res.status !== 'success' || !res.user) {
     await recordAuditLog('พยายามเข้าสู่ระบบไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', 'error');
+    showToast(res?.message || 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', 'error');
     return;
   }
 
-  await saveEncryptedSession(loggedInUser);
-  await recordAuditLog('เข้าสู่ระบบสำเร็จ', `เข้าใช้งานด้วยสิทธิ์ ${getRoleLabel(loggedInUser.role)}`, 'สำเร็จ');
+  const user = normalizeApiUser(res.user);
+  if (!user.active) {
+    showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
+    return;
+  }
 
-  // If treasurer logs in directly, redirect seamlessly to dedicated treasurer.html
-  if (loggedInUser.role === 'treasurer') {
+  await saveEncryptedSession(user);
+  await recordAuditLog('เข้าสู่ระบบสำเร็จ', `เข้าใช้งานด้วยสิทธิ์ ${getRoleLabel(user.role)}`, 'สำเร็จ');
+
+  // ดึงข้อมูลทั้งหมดจาก Google Sheet (สมาชิก, บิล, การเงิน ฯลฯ) หลังล็อกอินสำเร็จ
+  await syncFromCloudIfAvailable();
+
+  // ถ้าเหรัญญิกให้ไปหน้าเหรัญญิกแยก
+  if (user.role === 'treasurer') {
     window.location.href = 'treasurer/treasurer.html';
     return;
   }
@@ -337,16 +326,8 @@ function enterApplication() {
   sessionTimeoutSeconds = (appState.security?.timeoutMinutes || 15) * 60;
   startSessionTimer();
 
-  // วาด bottom nav ตาม role ก่อนเข้าหน้าแรก
+  // วาด bottom nav ตาม role ก่อนเข้าหน้าแรก (ข้อมูลถูกซิงก์จาก Google Sheet ตอนล็อกอินแล้ว)
   renderMobileBottomNav();
-
-  // ซิงก์ข้อมูลจาก Google Sheet หลังล็อกอินสำเร็จ (รอบแรกที่รันก่อนล็อกอินจะดึงไม่ได้เพราะยังไม่มี requester)
-  if (typeof syncFromCloudIfAvailable === 'function') {
-    syncFromCloudIfAvailable().then(() => {
-      renderSidebarMenu();
-      renderMobileBottomNav();
-    });
-  }
 
   if (currentUser.role === 'staff') navigateTo('billing-create');
   else navigateTo('dashboard');
