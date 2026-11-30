@@ -1,0 +1,8 @@
+{
+  "name": "waterbill-v6",
+  "version": "6.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/generate-env.js"
+  }
+}
