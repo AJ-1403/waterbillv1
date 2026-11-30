@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [repair/v5-google-sheets-main]
+    branches: [repair/v6-google-sheets-role-login]
 
 jobs:
   syntax:
@@ -14,6 +14,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Generate Vercel environment config
+        run: |
+          WATER_API_URL="https://script.google.com/macros/s/TEST_DEPLOYMENT_ID/exec" npm run build
+          node --check env-config.js
       - name: Check browser JavaScript
         run: |
           node --check api.js
@@ -28,4 +32,6 @@ jobs:
         run: |
           ! grep -Eq 'treasurer-gate-form|treasurer-login-gate|quick-btn-treasurer|sidebar-treasurer-link' index.html app.js treasurer/treasurer.html treasurer/treasurer.js
           ! grep -Fq 'treasurer/treasurer.html' index.html
-          grep -Fq 'AKfycbz8S9OO9aeKp8UXepjgoWEbfPAdiklsbtwHQKjY5-W_UmgTe_hgCugqPuVLR6ho8QzhrA' api.js
+          grep -Fq 'window.WATER_API_URL' api.js
+          grep -Fq 'env-config.js' index.html
+          grep -Fq 'env-config.js' treasurer/treasurer.html
