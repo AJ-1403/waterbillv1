@@ -24,3 +24,8 @@ jobs:
         run: |
           cp google_app_script/Code.gs /tmp/Code.js
           node --check /tmp/Code.js
+      - name: Check role-only login routing
+        run: |
+          ! grep -Eq 'treasurer-gate-form|treasurer-login-gate|quick-btn-treasurer|sidebar-treasurer-link' index.html app.js treasurer/treasurer.html treasurer/treasurer.js
+          ! grep -Fq 'treasurer/treasurer.html' index.html
+          grep -Fq 'AKfycbz8S9OO9aeKp8UXepjgoWEbfPAdiklsbtwHQKjY5-W_UmgTe_hgCugqPuVLR6ho8QzhrA' api.js
