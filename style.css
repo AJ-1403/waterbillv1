@@ -76,3 +76,26 @@ button:disabled { cursor: not-allowed; }
 .water-loading-footnote{display:block;margin-top:1rem;font-size:.7rem;color:#94a3b8}
 @media(prefers-reduced-motion:reduce){.water-loading-ring{animation-duration:2s}}
 @media(max-width:640px){#workspace-content{padding:1rem .75rem}#app-sidebar{width:min(86vw,20rem)}#workspace-content .overflow-x-auto{max-width:100%;-webkit-overflow-scrolling:touch}#workspace-content table{min-width:640px}#workspace-content .grid{min-width:0}}
+
+/* Task-aware loading patterns */
+.water-loading-overlay{pointer-events:none}
+.water-loading-overlay.is-visible{pointer-events:auto}
+.water-loading-card{position:relative;max-width:390px;padding:1.65rem 1.5rem}
+.water-loading-mascot{width:42px;height:42px;margin:0 auto .65rem;border-radius:14px;background:#eff6ff;color:#2563eb;display:grid;place-items:center;font-size:1.3rem;animation:water-float 1.8s ease-in-out infinite}
+.water-loading-ring{width:38px;height:38px;margin:.2rem auto .8rem;border-width:3px}
+.water-loading-stepper{display:flex;align-items:center;justify-content:center;gap:.45rem;margin:1.1rem 0 .2rem}
+.water-loading-stepper[hidden]{display:none}
+.water-loading-step{display:flex;flex-direction:column;align-items:center;gap:.25rem;min-width:68px;color:#94a3b8}
+.water-loading-step span{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#e2e8f0;font-size:.72rem;font-weight:700}
+.water-loading-step small{font-size:.62rem;white-space:nowrap}
+.water-loading-step.is-active{color:#1d4ed8}
+.water-loading-step.is-active span{background:#2563eb;color:#fff;box-shadow:0 0 0 4px #dbeafe}
+.water-loading-step.is-complete{color:#059669}
+.water-loading-step.is-complete span{background:#d1fae5;color:#047857}
+.water-loading-stepper>i{width:20px;height:2px;background:#e2e8f0;margin-top:-1rem}
+.water-loading-progress{height:3px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:1rem}
+.water-loading-progress span{display:block;height:100%;width:18%;background:#2563eb;border-radius:999px;transition:width .25s ease}
+.water-loading-footnote{margin-top:.65rem}
+@keyframes water-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media(max-width:420px){.water-loading-card{padding:1.35rem 1rem}.water-loading-step{min-width:60px}.water-loading-step small{font-size:.58rem}}
+@media(prefers-reduced-motion:reduce){.water-loading-mascot{animation:none}.water-loading-progress span{transition:none}}
