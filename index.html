@@ -48,7 +48,7 @@
               <input type="password" id="login-password" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••" />
             </div>
           </div>
-          <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+          <button id="login-submit" type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover disabled:opacity-70 disabled:cursor-wait text-white font-semibold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
             <i class="fa-solid fa-right-to-bracket"></i>
             <span>เข้าสู่ระบบอย่างปลอดภัย</span>
           </button>
@@ -145,5 +145,6 @@
   <script src="api.js"></script>
   <script src="crypto.js"></script>
   <script src="app.js"></script>
+  <script src="treasurer/treasurer.js"></script>
 </body>
 </html>
