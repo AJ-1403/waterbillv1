@@ -1,0 +1,31 @@
+name: Syntax validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [repair/v5-google-sheets-main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript
+        run: |
+          node --check api.js
+          node --check crypto.js
+          node --check app.js
+          node --check treasurer/treasurer.js
+      - name: Check Apps Script JavaScript syntax
+        run: |
+          cp google_app_script/Code.gs /tmp/Code.js
+          node --check /tmp/Code.js
+      - name: Check role-only login routing
+        run: |
+          ! grep -Eq 'treasurer-gate-form|treasurer-login-gate|quick-btn-treasurer|sidebar-treasurer-link' index.html app.js treasurer/treasurer.html treasurer/treasurer.js
+          ! grep -Fq 'treasurer/treasurer.html' index.html
+          grep -Fq 'AKfycbz8S9OO9aeKp8UXepjgoWEbfPAdiklsbtwHQKjY5-W_UmgTe_hgCugqPuVLR6ho8QzhrA' api.js
