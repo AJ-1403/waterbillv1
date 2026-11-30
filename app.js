@@ -1223,7 +1223,7 @@ function openResetUserPasswordModal(userId, fullName) {
 
   document.getElementById('reset-pwd-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const user = appState.users.find((u) => u.id === userId);
+    const user = appState.users.find((u) => u.id === userId) || appState.members.find((u) => u.id === userId);
     if (user) {
       await waterApiRequest('resetPassword', {
         target_user_id: userId, new_password: document.getElementById('rp-new').value
