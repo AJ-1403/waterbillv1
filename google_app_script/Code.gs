@@ -235,7 +235,10 @@ function saveBillData(bill) {
     const nextBillRow = billHeaders.map(header => bill[header] !== undefined ? String(bill[header]) : '');
     if (billRow < 1) billSheet.appendRow(nextBillRow);
     else billSheet.getRange(billRow + 1, 1, 1, billHeaders.length).setValues([billHeaders.map((header, i) => bill[header] !== undefined ? String(bill[header]) : billValues[billRow][i])]);
-    userSheet.getRange(userRow + 1, meterIndex + 1).setNumberFormat('@').setValue(String(currMeter));
+    const previousBillMeterIndex = billHeaders.indexOf('curr_meter');
+    const priorBillMeter = billRow >= 1 && previousBillMeterIndex >= 0 ? Number(billValues[billRow][previousBillMeterIndex] || 0) : null;
+    const latestUserMeter = Number(userValues[userRow][meterIndex] || 0);
+    if (billRow < 1 || latestUserMeter === priorBillMeter) userSheet.getRange(userRow + 1, meterIndex + 1).setNumberFormat('@').setValue(String(currMeter));
     return {status:'success',id:bill.bill_id};
   });
 }
