@@ -4,6 +4,15 @@
 let activeTrTab = 'overview';
 let trCharts = [];
 
+function setTreasurerButtonBusy(button, label) {
+  if (!button) return () => {};
+  const original = button.innerHTML;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.innerHTML = '<span class="loading-spinner" aria-hidden="true"></span><span>' + label + '</span>';
+  return () => { button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = original; };
+}
+
 function destroyTrCharts() {
   trCharts.forEach((c) => c.destroy());
   trCharts = [];
@@ -160,10 +169,10 @@ function renderTrPayers(container) {
                       </div>
                     </div>
                     <div class="flex gap-2 pt-2 border-t">
-                      <button onclick="approveTrBill('${b.billId}', true)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold">
+                      <button onclick="approveTrBill('${b.billId}', true, this)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold">
                         <i class="fa-solid fa-check"></i> อนุมัติรับยอดเงิน
                       </button>
-                      <button onclick="approveTrBill('${b.billId}', false)" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-semibold">
+                      <button onclick="approveTrBill('${b.billId}', false, this)" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-semibold">
                         ปฏิเสธสลิป
                       </button>
                     </div>
@@ -205,9 +214,11 @@ function renderTrPayers(container) {
   `;
 }
 
-async function approveTrBill(billId, isApproved) {
+async function approveTrBill(billId, isApproved, button) {
   const b = appState.bills.find((x) => x.billId === billId);
   if (!b) return;
+  const restoreButton = setTreasurerButtonBusy(button, isApproved ? 'กำลังอนุมัติ…' : 'กำลังบันทึก…');
+  try {
   if (isApproved) {
     await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: b.paymentMethod || 'โอนเงิน' });
     b.status = 'ชำระแล้ว';
@@ -222,6 +233,9 @@ async function approveTrBill(billId, isApproved) {
     showToast(`ปฏิเสธสลิป ${b.billId} เรียบร้อยแล้ว`, 'info');
   }
   switchTrTab('payers');
+  } catch (error) {
+    showToast(error.message || 'ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+  } finally { restoreButton(); }
 }
 
 function renderTrCollectors(container) {
@@ -318,6 +332,8 @@ function openTrRemitModal() {
 
   document.getElementById('tr-remit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกรับยอด…');
+    try {
     const collectorName = document.getElementById('tr-rem-col').value;
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
     const note = document.getElementById('tr-rem-note').value.trim();
@@ -339,6 +355,9 @@ function openTrRemitModal() {
     closeModal();
     showToast('บันทึกรับยอดเงินเรียบร้อยแล้ว', 'success');
     switchTrTab('collectors');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
@@ -394,6 +413,8 @@ function renderTrReconcile(container) {
 
   document.getElementById('reconcile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกผล…');
+    try {
     const countedCash = parseFloat(document.getElementById('rec-cash').value);
     const bankBalance = parseFloat(document.getElementById('rec-bank').value);
     const note = document.getElementById('rec-note').value.trim();
@@ -417,6 +438,9 @@ function renderTrReconcile(container) {
     await recordAuditLog('บันทึกกระทบยอดเงินสดและธนาคาร', `ผลต่าง ${formatMoney(diff)} บาท`);
     showToast('บันทึกผลการกระทบยอดเรียบร้อยแล้ว', 'success');
     switchTrTab('reconcile');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
@@ -472,6 +496,8 @@ function renderTrLedger(container) {
 
   document.getElementById('tr-ledger-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกรายการ…');
+    try {
     const type = document.getElementById('trl-type').value;
     const category = document.getElementById('trl-cat').value.trim();
     const amount = parseFloat(document.getElementById('trl-amt').value);
@@ -492,6 +518,9 @@ function renderTrLedger(container) {
     await recordAuditLog(`เหรัญญิกบันทึก${type}`, `${category} จำนวน ${formatMoney(amount)} บาท`);
     showToast('บันทึกรายการเรียบร้อยแล้ว', 'success');
     switchTrTab('ledger');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
