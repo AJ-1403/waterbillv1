@@ -4,15 +4,7 @@
 let activeTrTab = 'overview';
 let trCharts = [];
 
-function setTreasurerButtonBusy(button, label) {
-  if (!button) return () => {};
-  const original = button.innerHTML;
-  button.disabled = true;
-  button.setAttribute('aria-busy', 'true');
-  button.innerHTML = '<span class="loading-spinner" aria-hidden="true"></span><span>' + label + '</span>';
-  return () => { button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = original; };
-}
-
+function setTreasurerButtonBusy() { return function restoreButton() {}; }
 function destroyTrCharts() {
   trCharts.forEach((c) => c.destroy());
   trCharts = [];
