@@ -1042,13 +1042,9 @@ function renderMembersMasterView(container) {
     </section>`;
 }
 function renderMemberRow(m) {
- return `<tr class="hover:bg-slate-50">
-  <td class="p-3 font-bold text-theme-primary">${m.houseNo}</td><td class="p-3 font-medium">${m.fullName}</td>
-  <td class="p-3">${m.phone || '-'}</td><td class="p-3 font-mono">${m.meterNo || '-'}</td>
-  <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
-  <td class="p-3"><button onclick="openResetUserPasswordModal('${m.id}','${String(m.fullName).replace(/'/g,"&#39;")}')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button></td>
-  ${currentUser.role === 'admin' ? `<td class="p-3 whitespace-nowrap"><button onclick="openMemberModal('${m.id}')" class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs">แก้ไข</button> <button onclick="deleteMemberAccount('${m.id}')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs">ลบ</button></td>` : ''}
- </tr>`;
+ const reset=currentUser.role==='admin'?'<button onclick="openResetUserPasswordModal(\''+m.id+'\',\''+String(m.fullName).replace(/'/g,'&#39;')+'\')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button>':'-';
+ const manage=currentUser.role==='admin'?'<td class="p-3 whitespace-nowrap"><button onclick="openMemberModal(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs">แก้ไข</button> <button onclick="deleteMemberAccount(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs">ลบ</button></td>':'';
+ return '<tr class="hover:bg-slate-50"><td class="p-3 font-bold text-theme-primary">'+m.houseNo+'</td><td class="p-3 font-medium">'+m.fullName+'</td><td class="p-3">'+(m.phone||'-')+'</td><td class="p-3 font-mono">'+(m.meterNo||'-')+'</td><td class="p-3 text-right font-mono font-bold">'+m.lastMeter+'</td><td class="p-3">'+reset+'</td>'+manage+'</tr>';
 }
 function filterMemberRows() {
  const q=(document.getElementById('member-search')?.value||'').trim().toLowerCase();
