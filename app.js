@@ -499,7 +499,7 @@ function renderBillingCreateView(container) {
             </div>
             <div>
               <label class="block text-[11px] font-bold text-theme-primary mb-1">มิเตอร์ครั้งนี้ *</label>
-              <input type="number" id="bill-curr" oninput="recalcNewBill()" required class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" />
+              <input type="number" id="bill-curr" oninput="recalcNewBill()" required class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" /><input id="meter-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="readMeterFromCamera(this)"><label for="meter-camera-input" class="mt-2 block w-full cursor-pointer text-center border border-blue-200 bg-blue-50 text-blue-700 rounded-lg px-3 py-2 text-xs font-semibold"><i class="fa-solid fa-camera mr-1"></i> ถ่ายภาพมิเตอร์เพื่ออ่านเลขอัตโนมัติ</label>
             </div>
             <div>
               <label class="block text-[11px] font-medium text-slate-500 mb-1">หน่วยที่ใช้</label>
@@ -625,6 +625,19 @@ function onSelectMemberForBill() {
   recalcNewBill();
 }
 
+async function readMeterFromCamera(input){
+ const file=input.files&&input.files[0];if(!file)return;
+ if(!window.Tesseract||typeof window.Tesseract.recognize!=='function'){showToast('ยังโหลดระบบอ่านตัวเลขจากภาพไม่สำเร็จ กรุณากรอกเลขมิเตอร์ด้วยตนเอง','error');input.value='';return;}
+ showWaterLoading('readMeterImage');
+ try{
+  const result=await window.Tesseract.recognize(file,'eng',{logger:function(){}});
+  const digits=(result.data.text.match(/\\d[\\d,]*/g)||[]).map(v=>v.replace(/,/g,'')).filter(v=>/^\\d+$/.test(v));
+  if(!digits.length)throw new Error('ไม่พบตัวเลขในภาพ กรุณาถ่ายใหม่หรือกรอกเอง');
+  const value=digits.sort((a,b)=>b.length-a.length)[0];document.getElementById('bill-curr').value=value;recalcNewBill();
+  showToast('อ่านเลขจากภาพได้ '+value+' กรุณาตรวจสอบกับหน้าปัดก่อนออกบิล','success');
+ }catch(error){showToast(error.message||'อ่านเลขมิเตอร์จากภาพไม่สำเร็จ','error');}
+ finally{hideWaterLoading();input.value='';}
+}
 function recalcNewBill() {
   const prev = Number(document.getElementById('bill-prev').value || 0);
   const curr = Number(document.getElementById('bill-curr').value || 0);
@@ -691,38 +704,35 @@ function filterBillRows(onlyUnpaid) {
 }
 
 function renderBillTableRow(b) {
-  const badge =
-    b.status === 'ชำระแล้ว'
-      ? 'bg-emerald-100 text-emerald-700'
-      : b.status === 'รอตรวจสอบ'
-      ? 'bg-blue-100 text-blue-700'
-      : 'bg-amber-100 text-amber-700';
-
-  return `
-    <tr class="hover:bg-slate-50">
-      <td class="p-3">
-        <div class="font-mono text-xs font-bold text-slate-800">${b.billId}</div>
-        <div class="text-[11px] text-slate-400">รอบ ${b.billingMonth}</div>
-      </td>
-      <td class="p-3 font-bold text-theme-primary">${b.houseNo}</td>
-      <td class="p-3">${b.memberName}</td>
-      <td class="p-3 text-right">${b.units}</td>
-      <td class="p-3 text-right font-bold">${formatMoney(b.totalAmount)} ฿</td>
-      <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${badge}">${b.status}</span></td>
-      <td class="p-3 text-center whitespace-nowrap space-x-1">
-        <button onclick="openReceiptModal('${b.billId}')" class="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">
-          <i class="fa-solid fa-print"></i> ใบเสร็จ
-        </button>
-        ${b.status === 'รอชำระเงิน' ? `
-          <button onclick="openMemberPayModal('${b.billId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">
-            <i class="fa-solid fa-wallet"></i> ชำระเงิน
-          </button>
-        ` : ''}
-      </td>
-    </tr>
-  `;
+ const badge=b.status==='ชำระแล้ว'?'bg-emerald-100 text-emerald-700':b.status==='รอตรวจสอบ'?'bg-blue-100 text-blue-700':'bg-amber-100 text-amber-700';
+ const admin=currentUser.role==='admin';
+ let actions='<button onclick="openReceiptModal(\\''+b.billId+'\\')" class="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs">ใบเสร็จ</button>';
+ if(b.status==='รอชำระเงิน'&&currentUser.role==='member') actions+='<button onclick="openMemberPayModal(\\''+b.billId+'\\')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">ชำระเงิน</button>';
+ if(admin) actions+='<button onclick="openEditBillModal(\\''+b.billId+'\\')" class="bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs">แก้ไข</button><button onclick="deleteBillRecord(\\''+b.billId+'\\')" class="bg-red-50 text-red-700 px-2.5 py-1.5 rounded-lg text-xs">ลบ</button>';
+ return '<tr class="hover:bg-slate-50"><td class="p-3"><div class="font-mono text-xs font-bold">'+b.billId+'</div><div class="text-[11px] text-slate-400">รอบ '+b.billingMonth+'</div></td><td class="p-3 font-bold text-theme-primary">'+b.houseNo+'</td><td class="p-3">'+b.memberName+'</td><td class="p-3 text-right">'+b.units+'</td><td class="p-3 text-right font-bold">'+formatMoney(b.totalAmount)+' ฿</td><td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold '+badge+'">'+b.status+'</span></td><td class="p-3 text-center whitespace-nowrap space-x-1">'+actions+'</td></tr>';
 }
-
+function openEditBillModal(billId){
+ if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบิลได้','error');
+ const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
+ openModal('<div class="p-5 sm:p-6 space-y-4"><h3 class="font-bold">แก้ไขใบแจ้งหนี้ '+b.billId+'</h3><form id="edit-bill-form" class="space-y-3 text-sm"><label class="block">เลขมิเตอร์ครั้งนี้<input id="edit-bill-meter" type="number" min="'+b.prevMeter+'" required value="'+b.currMeter+'" class="w-full border rounded-xl p-2.5"></label><label class="block">สถานะ<select id="edit-bill-status" class="w-full border rounded-xl p-2.5"><option value="รอชำระเงิน">รอชำระเงิน</option><option value="รอตรวจสอบ">รอตรวจสอบ</option><option value="ชำระแล้ว">ชำระแล้ว</option></select></label><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">บันทึกการแก้ไข</button></div></form></div>');
+ document.getElementById('edit-bill-status').value=b.status;
+ document.getElementById('edit-bill-form').addEventListener('submit',async e=>{
+  e.preventDefault();const curr=Number(document.getElementById('edit-bill-meter').value),status=document.getElementById('edit-bill-status').value;
+  if(curr<b.prevMeter)return showToast('เลขมิเตอร์ต้องไม่น้อยกว่าครั้งก่อน','error');
+  const units=curr-b.prevMeter,waterCost=units*Number(appState.rates.pricePerUnit||0),serviceFee=Number(b.serviceFee||0)+Number(b.meterFee||0),vat=(waterCost+serviceFee)*Number(appState.rates.vatPercent||0)/100,total=waterCost+serviceFee+vat;
+  await waterApiRequest('saveBill',{data:{bill_id:b.billId,billing_month:b.billingMonth,house_no:b.houseNo,user_id:b.userId,full_name:b.memberName,prev_meter:b.prevMeter,curr_meter:curr,units,water_cost:waterCost,service_fee:b.serviceFee||0,meter_fee:b.meterFee||0,vat,total_amount:total,status,slip_url:b.slipUrl||'',paid_date:b.paidDate||'',created_by:b.issuedBy||b.createdBy||currentUser.fullName,payment_method:b.paymentMethod||'',verified_by:b.verifiedBy||'',collected_by:b.collectedBy||'',slip_ref:b.slipRef||''}});
+  Object.assign(b,{currMeter:curr,units,waterCost,vat,totalAmount:total,status});
+  const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m&&curr>=m.lastMeter)m.lastMeter=curr;
+  await recordAuditLog('แก้ไขใบแจ้งหนี้',b.billId);closeModal();showToast('แก้ไขใบแจ้งหนี้แล้ว','success');renderWorkspaceView(activeRoute);
+ });
+}
+async function deleteBillRecord(billId){
+ if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบิลได้','error');
+ const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
+ if(!confirm('ยืนยันลบใบแจ้งหนี้ '+billId+'? การลบไม่สามารถย้อนกลับได้'))return;
+ await waterApiRequest('deleteBill',{id:billId});appState.bills=appState.bills.filter(x=>x.billId!==billId);
+ await recordAuditLog('ลบใบแจ้งหนี้',billId);showToast('ลบใบแจ้งหนี้เรียบร้อยแล้ว','success');renderWorkspaceView(activeRoute);
+}
 function renderPayerVerificationView(container) {
   const pendingBills = appState.bills.filter((b) => b.status === 'รอตรวจสอบ');
   const verifiedBills = appState.bills.filter((b) => b.status === 'ชำระแล้ว');
