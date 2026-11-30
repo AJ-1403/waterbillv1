@@ -51,6 +51,7 @@ function showWaterLoading(action, options = {}) {
   document.getElementById('water-loading-progress-bar').style.width = options.step ? (options.step * 33.333) + '%' : '18%';
   if (waterLoadingVariant === 'stepper') updateWaterLoadingStep(options.step || 1);
   modal.setAttribute('aria-hidden', 'false');
+  document.querySelectorAll('#login-screen, #app-shell').forEach((surface) => { surface.inert = true; surface.setAttribute('aria-busy', 'true'); });
   modal.classList.add('is-visible');
 }
 
@@ -75,6 +76,7 @@ function hideWaterLoading() {
     if (modal) {
       modal.classList.remove('is-visible');
       modal.setAttribute('aria-hidden', 'true');
+      document.querySelectorAll('#login-screen, #app-shell').forEach((surface) => { surface.inert = false; surface.removeAttribute('aria-busy'); });
     }
   }
 }
