@@ -32,6 +32,10 @@ jobs:
         run: |
           ! grep -Eq 'treasurer-gate-form|treasurer-login-gate|quick-btn-treasurer|sidebar-treasurer-link' index.html app.js treasurer/treasurer.html treasurer/treasurer.js
           ! grep -Fq 'treasurer/treasurer.html' index.html
+          grep -Fq 'fin-overview' app.js
+          grep -Fq 'fa-spinner fa-spin' app.js
+          grep -Fq 'treasurer/treasurer.js' index.html
+          ! grep -Fq 'เปิดหน้าเหรัญญิก (หน้าแยก)' app.js
           grep -Fq 'window.WATER_API_URL' api.js
           grep -Fq 'env-config.js' index.html
           grep -Fq 'env-config.js' treasurer/treasurer.html
