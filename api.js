@@ -1,5 +1,5 @@
 /* Water Bill V5 API adapter. Configure the deployed Apps Script URL here. */
-const WATER_API_URL = 'https://script.google.com/macros/s/AKfycbz8S9OO9aeKp8UXepjgoWEbfPAdiklsbtwHQKjY5-W_UmgTe_hgCugqPuVLR6ho8QzhrA/exec';
+const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
 
 function waterApiRequest(action, data = {}, token = '') {
