@@ -202,10 +202,16 @@ function updateTopHeader(routeId) {
 
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const button = document.getElementById('login-submit');
+  if (button.disabled) return;
   const uname = document.getElementById('login-username').value.trim();
   const pwd = document.getElementById('login-password').value;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  showWaterLoading('login', { variant: 'stepper', step: 1 });
   try {
     const rawUser = await waterLogin(uname, pwd);
+    updateWaterLoadingStep(2, 'ตรวจสอบบัญชีสำเร็จ กำลังโหลดข้อมูลของระบบ');
     const user = {
       id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
       username: String(rawUser.username || rawUser.house_no || ''),
@@ -213,6 +219,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
       role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
     };
     appState = waterMapData(await waterLoadData());
+    updateWaterLoadingStep(3, 'ข้อมูลพร้อมแล้ว กำลังเปิดหน้าหลัก');
     currentUser = user;
     await saveEncryptedSession(user);
     if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
@@ -223,6 +230,10 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     enterApplication();
   } catch (error) {
     showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
+  } finally {
+    hideWaterLoading();
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
   }
 });
 
