@@ -21,22 +21,6 @@ function toggleTrSidebar(show) {
   }
 }
 
-function enterTreasurerPortal() {
-  document.getElementById('treasurer-shell').classList.remove('hidden');
-  document.getElementById('tr-user-name').innerText = currentUser.fullName;
-  document.getElementById('tr-user-role').innerText = getRoleLabel(currentUser.role);
-  document.getElementById('tr-village-label').innerText = appState.village.name;
-  updatePendingSlipsBadge();
-  switchTrTab('overview');
-}
-
-async function treasurerLogout() {
-  await recordAuditLog('ออกจากระบบจากหน้าเหรัญญิก', currentUser?.fullName || '');
-  await waterLogout();
-  await saveEncryptedSession(null);
-  window.location.href = '../index.html';
-}
-
 function updatePendingSlipsBadge() {
   const count = appState.bills.filter((b) => b.status === 'รอตรวจสอบ').length;
   const badge = document.getElementById('badge-pending-slips');
@@ -44,33 +28,9 @@ function updatePendingSlipsBadge() {
 }
 
 function switchTrTab(tabId) {
-  activeTrTab = tabId;
-  toggleTrSidebar(false);
-  destroyTrCharts();
-  updatePendingSlipsBadge();
-
-  document.querySelectorAll('.tr-nav-btn').forEach((btn) => {
-    const isMatch = btn.getAttribute('data-tr-tab') === tabId;
-    btn.className = isMatch
-      ? 'tr-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-semibold bg-emerald-600 text-white shadow'
-      : 'tr-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-emerald-200 hover:bg-emerald-900';
-  });
-
-  const titles = {
-    overview: 'สรุปฐานะการเงินกองทุนประปา (เหรัญญิก)',
-    payers: 'ตรวจสอบคนจ่ายเงิน (อนุมัติสลิปโอนเงิน)',
-    collectors: 'ตรวจสอบคนรับเงิน (กระทบยอดนำส่งเงินสด)',
-    reconcile: 'กระทบยอดเงินสดในมือ & ยอดบัญชีธนาคาร',
-    ledger: 'สมุดบัญชีรายรับ-รายจ่ายอื่น ๆ'
-  };
-  document.getElementById('tr-page-title').innerText = titles[tabId] || titles.overview;
-
-  const container = document.getElementById('tr-workspace');
-  if (tabId === 'overview') renderTrOverview(container);
-  else if (tabId === 'payers') renderTrPayers(container);
-  else if (tabId === 'collectors') renderTrCollectors(container);
-  else if (tabId === 'reconcile') renderTrReconcile(container);
-  else if (tabId === 'ledger') renderTrLedger(container);
+  const routes = { overview: 'fin-overview', payers: 'fin-payers', collectors: 'fin-collectors', reconcile: 'fin-reconcile', ledger: 'fin-ledger' };
+  const routeId = routes[tabId] || routes.overview;
+  if (typeof navigateTo === 'function') navigateTo(routeId);
 }
 
 function computeFinancialMetrics() {
@@ -550,16 +510,3 @@ function exportFinancialCsv() {
   showToast('ดาวน์โหลดรายงาน CSV เรียบร้อยแล้ว', 'success');
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
-  loadSavedTheme();
-  await initializeSystemData();
-  const savedSession = await loadEncryptedSession();
-  if (savedSession && appState && ['treasurer', 'admin'].includes(savedSession.role)) {
-    currentUser = savedSession;
-    enterTreasurerPortal();
-  } else {
-    await waterLogout();
-    await saveEncryptedSession(null);
-    window.location.replace('../index.html');
-  }
-});
