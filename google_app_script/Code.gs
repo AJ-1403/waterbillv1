@@ -33,8 +33,14 @@ function getHeaders(sheet) {
   if (!sheet || sheet.getLastColumn() < 1) throw new Error('ไม่พบหัวคอลัมน์');
   return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(v => String(v).trim());
 }
+function canonicalRole(role) {
+  const value = String(role || '').trim().toLowerCase();
+  if (value === 'member' || value === 'customer') return 'resident';
+  return value;
+}
 function sanitizeUser(user) {
   const clean = Object.assign({}, user);
+  clean.role = canonicalRole(clean.role);
   clean.has_password = !!String(clean.password || '');
   delete clean.password;
   return clean;
@@ -51,7 +57,7 @@ function getSessionUser(token) {
   return sheetToJSON('Users').find(u => String(u.user_id) === String(userId)) || null;
 }
 function requireRole(user, roles) {
-  return !!user && roles.indexOf(String(user.role)) >= 0;
+  return !!user && roles.map(canonicalRole).indexOf(canonicalRole(user.role)) >= 0;
 }
 function handleRequest(e) {
   try {
@@ -135,8 +141,8 @@ function loginUser(username, password) {
 }
 function getAllData(user, includeSlips) {
   let users = sheetToJSON('Users').map(sanitizeUser), bills = sheetToJSON('Bills');
-  if (user.role === 'staff') users = users.filter(u => u.role === 'resident');
-  else if (user.role === 'resident') {
+  if (canonicalRole(user.role) === 'staff') users = users.filter(u => canonicalRole(u.role) === 'resident');
+  else if (canonicalRole(user.role) === 'resident') {
     users = users.filter(u => String(u.house_no) === String(user.house_no));
     bills = bills.filter(b => String(b.house_no) === String(user.house_no));
   }
@@ -154,7 +160,7 @@ function getAllData(user, includeSlips) {
 function getBillSlip(user, billId) {
   const bill = sheetToJSON('Bills').find(b => String(b.bill_id) === String(billId));
   if (!bill) return {status:'error',message:'ไม่พบบิล'};
-  if (user.role === 'resident' && String(bill.house_no) !== String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์ดูสลิปของบ้านอื่น'};
+  if (canonicalRole(user.role) === 'resident' && String(bill.house_no) !== String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์ดูสลิปของบ้านอื่น'};
   return {status:'success',slip_url:bill.slip_url || ''};
 }
 function withWriteLock(callback) {
@@ -238,7 +244,7 @@ function updateBillPayment(user,id,method,slip) {
     const sheet=SS.getSheetByName('Bills'), values=sheet.getDataRange().getDisplayValues(), headers=getHeaders(sheet);
     const idIdx=headers.indexOf('bill_id'), houseIdx=headers.indexOf('house_no'), statusIdx=headers.indexOf('status');
     for(let r=1;r<values.length;r++) if(String(values[r][idIdx])===String(id)){
-      if(user.role==='resident' && String(values[r][houseIdx])!==String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น'};
+      if(canonicalRole(user.role)==='resident' && String(values[r][houseIdx])!==String(user.house_no)) return {status:'error',message:'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น'};
       const row=values[r]; row[statusIdx]='รอตรวจสอบ';
       const set=(key,val)=>{const i=headers.indexOf(key);if(i>=0)row[i]=val;};
       set('slip_ref',slip || ''); set('paid_date',Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm:ss')); set('payment_method',method || 'โอนเงิน'); set('collected_by','โอนเข้าบัญชีหมู่บ้าน');
