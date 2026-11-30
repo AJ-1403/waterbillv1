@@ -7,6 +7,16 @@ let sessionTimeoutSeconds = 900;
 let remainingSeconds = 900;
 let sessionTimerInterval = null;
 let activeCharts = [];
+let renderedRoute = null;      // route ที่แสดงอยู่ตอนนี้ (กันการ render ซ้ำเมื่อกดเมนูเดิม)
+let dataStatus = 'idle';       // idle | loading | ready | error
+let dataError = '';
+let lastDataAt = 0;
+let dataLoadPromise = null;
+let loginInFlight = false;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
 const MENU_STRUCTURE = [
   {
@@ -80,7 +90,7 @@ function renderSidebarMenu() {
     if (item.type === 'single') {
       const isActive = activeRoute === item.id;
       html += `
-        <button onclick="navigateTo('${item.id}')"
+        <button onclick="navigateTo('${item.id}')" ${isActive ? 'aria-current="page"' : ''}
           class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition ${
             isActive ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }">
@@ -111,7 +121,7 @@ function renderSidebarMenu() {
               .map((sub) => {
                 const subActive = activeRoute === sub.id;
                 return `
-                  <button onclick="navigateTo('${sub.id}')"
+                  <button onclick="navigateTo('${sub.id}')" ${subActive ? 'aria-current="page"' : ''}
                     class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition text-left ${
                       subActive
                         ? 'bg-theme-primary text-white font-semibold shadow-xs'
@@ -129,7 +139,9 @@ function renderSidebarMenu() {
     }
   });
 
+  const keepScroll = nav.scrollTop;
   nav.innerHTML = html;
+  nav.scrollTop = keepScroll;   // เมนูไม่เด้งกลับขึ้นบนสุดทุกครั้งที่กด
 }
 
 function toggleMenuGroup(groupId) {
@@ -150,21 +162,29 @@ function toggleMobileSidebar(show) {
     sidebar.classList.add('-translate-x-full');
     backdrop.classList.add('hidden');
   }
+  document.body.classList.toggle('no-scroll', !!show && window.matchMedia('(max-width: 1023px)').matches);
 }
 
-function navigateTo(routeId) {
+function navigateTo(routeId, force = false) {
   const route = MENU_STRUCTURE.find(item => item.id === routeId || item.children?.some(child => child.id === routeId));
   const routeItem = route?.id === routeId ? route : route?.children?.find(child => child.id === routeId);
   if (!routeItem || !routeItem.roles.includes(currentUser?.role)) {
     showToast('บัญชีนี้ไม่มีสิทธิ์เข้าถึงเมนูดังกล่าว', 'error');
     return;
   }
-  activeRoute = routeId;
   toggleMobileSidebar(false);
+  resetSessionTimer();
+  // กดเมนูหน้าเดิมซ้ำ: ไม่ต้องวาดหน้าใหม่ (ไม่กะพริบ ไม่ล้างฟอร์มที่กรอกอยู่) แค่เลื่อนขึ้นบน
+  if (!force && routeId === renderedRoute) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  activeRoute = routeId;
   updateTopHeader(routeId);
   renderSidebarMenu();
   renderWorkspaceView(routeId);
-  resetSessionTimer();
+  window.scrollTo(0, 0);
+  refreshIfStale(60000);
 }
 
 function updateTopHeader(routeId) {
@@ -191,6 +211,7 @@ function updateTopHeader(routeId) {
   }
 
   titleEl.innerText = pageLabel;
+  document.title = pageLabel + ' · ประปาหมู่บ้าน';
   breadEl.innerHTML = `
     <span>ระบบประปาหมู่บ้าน</span>
     <i class="fa-solid fa-chevron-right text-[9px]"></i>
@@ -200,48 +221,105 @@ function updateTopHeader(routeId) {
   `;
 }
 
+/* =========================================================================
+   LOGIN — แสดงสถานะที่ปุ่ม + ข้อความ error ใต้ฟอร์ม (ไม่มี overlay ไม่มี alert)
+========================================================================= */
+function hideBootSplash() {
+  const splash = document.getElementById('boot-splash');
+  if (splash) splash.hidden = true;
+}
+
+function showLoginScreen() {
+  hideBootSplash();
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+  setLoginBusy(false);
+  if (window.matchMedia('(pointer: fine)').matches) document.getElementById('login-username').focus();
+}
+
+function setLoginBusy(busy) {
+  const btn = document.getElementById('login-submit');
+  const label = document.getElementById('login-submit-label');
+  const icon = document.getElementById('login-submit-icon');
+  btn.disabled = busy;
+  if (busy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+  label.textContent = busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ';
+  icon.className = busy ? 'loading-spinner' : 'fa-solid fa-right-to-bracket';
+  ['login-username', 'login-password'].forEach((id) => { document.getElementById(id).readOnly = busy; });
+}
+
+function showLoginError(message) {
+  const box = document.getElementById('login-error');
+  box.querySelector('span').textContent = message;
+  box.hidden = false;
+}
+function clearLoginError() {
+  document.getElementById('login-error').hidden = true;
+}
+
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const button = document.getElementById('login-submit');
-  if (button.disabled) return;
-  const uname = document.getElementById('login-username').value.trim();
-  const pwd = document.getElementById('login-password').value;
-  button.disabled = true;
-  button.setAttribute('aria-busy', 'true');
-  showWaterLoading('login', { variant: 'stepper', step: 1 });
+  if (loginInFlight) return;
+  const userInput = document.getElementById('login-username');
+  const passInput = document.getElementById('login-password');
+  const uname = userInput.value.trim();
+  const pwd = passInput.value;
+  clearLoginError();
+  if (!uname) { showLoginError('กรุณากรอกชื่อผู้ใช้งานหรือบ้านเลขที่'); userInput.focus(); return; }
+  if (!pwd) { showLoginError('กรุณากรอกรหัสผ่าน / PIN'); passInput.focus(); return; }
+
+  loginInFlight = true;
+  setLoginBusy(true);
+  let rawUser;
   try {
-    const rawUser = await waterLogin(uname, pwd);
-    updateWaterLoadingStep(2, 'ตรวจสอบบัญชีสำเร็จ กำลังโหลดข้อมูลของระบบ');
-    const user = {
-      id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
-      username: String(rawUser.username || rawUser.house_no || ''),
-      houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
-      role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
-    };
-    appState = waterMapData(await waterLoadData());
-    updateWaterLoadingStep(3, 'ข้อมูลพร้อมแล้ว กำลังเปิดหน้าหลัก');
-    currentUser = user;
-    await saveEncryptedSession(user);
-    if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
-      await waterLogout();
-      await saveEncryptedSession(null);
-      throw new Error('บัญชีนี้ยังไม่ได้กำหนด Role ที่รองรับ กรุณาติดต่อผู้ดูแลระบบ');
-    }
-    enterApplication();
+    rawUser = await waterLogin(uname, pwd);
   } catch (error) {
-    showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
-  } finally {
-    hideWaterLoading();
-    button.disabled = false;
-    button.removeAttribute('aria-busy');
+    loginInFlight = false;
+    setLoginBusy(false);
+    showLoginError(error.message || 'เข้าสู่ระบบไม่สำเร็จ');
+    passInput.focus();
+    passInput.select();
+    return;
   }
+
+  const user = {
+    id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
+    username: String(rawUser.username || rawUser.house_no || ''),
+    houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
+    role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
+  };
+  if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
+    waterLogout();
+    loginInFlight = false;
+    setLoginBusy(false);
+    showLoginError('บัญชีนี้ยังไม่ได้กำหนด Role ที่รองรับ กรุณาติดต่อผู้ดูแลระบบ');
+    return;
+  }
+
+  // เข้าหน้าหลักทันที (แสดงโครงหน้า/skeleton) แล้วโหลดข้อมูลต่อเบื้องหลัง — ไม่ให้ผู้ใช้จ้องหน้า login รอ
+  currentUser = user;
+  saveEncryptedSession(user).catch(() => {});
+  passInput.value = '';
+  appState = null;
+  dataStatus = 'loading';
+  loginInFlight = false;
+  enterApplication();
+  loadAppData();
 });
 
+function defaultRouteFor(role) {
+  if (role === 'staff') return 'billing-create';
+  if (role === 'treasurer') return 'fin-overview';
+  return 'dashboard';
+}
+
 function enterApplication() {
+  hideBootSplash();
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
+  setLoginBusy(false);
 
-  document.getElementById('sidebar-village-name').innerText = appState.village.name;
+  document.getElementById('sidebar-village-name').innerText = appState?.village?.name || 'ประปาหมู่บ้าน';
   document.getElementById('sidebar-user-name').innerText = currentUser.fullName;
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
@@ -249,13 +327,88 @@ function enterApplication() {
   const btnBill = document.getElementById('quick-btn-billing');
   btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
 
-  sessionTimeoutSeconds = (appState.security?.timeoutMinutes || 15) * 60;
   startSessionTimer();
-
-  if (currentUser.role === 'staff') navigateTo('billing-create');
-  else if (currentUser.role === 'treasurer') navigateTo('fin-overview');
-  else navigateTo('dashboard');
+  navigateTo(defaultRouteFor(currentUser.role), true);
 }
+
+/* =========================================================================
+   DATA LOADING — แสดง skeleton ครั้งแรก, หลังจากนั้น refresh เงียบ ๆ เบื้องหลัง
+========================================================================= */
+function setRefreshing(on) {
+  const btn = document.getElementById('refresh-btn');
+  const icon = document.getElementById('refresh-icon');
+  if (icon) icon.classList.toggle('is-spinning', on);
+  if (btn) { if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); }
+}
+
+function applyDataToShell() {
+  const village = document.getElementById('sidebar-village-name');
+  if (village) village.innerText = appState.village.name || 'ประปาหมู่บ้าน';
+  const stamp = document.getElementById('last-updated');
+  if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+}
+
+function canAutoRerender() {
+  const modal = document.getElementById('global-modal');
+  if (modal && !modal.classList.contains('hidden')) return false;
+  const formRoutes = ['billing-create', 'master-rates', 'set-village', 'set-theme', 'set-security'];
+  if (formRoutes.includes(activeRoute)) return false;
+  const el = document.activeElement;
+  const work = document.getElementById('workspace-content');
+  if (el && work && work.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+  return true;
+}
+
+function loadAppData({ manual = false } = {}) {
+  if (dataLoadPromise) return dataLoadPromise;
+  const background = !!appState;
+  const startedAt = Date.now();
+  if (!background) { dataStatus = 'loading'; dataError = ''; renderWorkspaceView(activeRoute); }
+  setRefreshing(true);
+  dataLoadPromise = waterLoadData({ silent: background, toast: false })
+    .then((raw) => {
+      if (!currentUser) return;                                   // ออกจากระบบระหว่างโหลด
+      if (background && waterWriteActivitySince(startedAt)) return; // มีการบันทึกระหว่างโหลด ผลนี้อาจเก่ากว่า → ทิ้ง
+      const fresh = waterMapData(raw);
+      const changed = !appState || JSON.stringify(fresh) !== JSON.stringify(appState);
+      appState = fresh;
+      dataStatus = 'ready';
+      lastDataAt = Date.now();
+      applyDataToShell();
+      if (changed && (!background || canAutoRerender())) {
+        const y = window.scrollY;
+        renderWorkspaceView(activeRoute);
+        if (background) window.scrollTo(0, y);
+      }
+      if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+    })
+    .catch((error) => {
+      if (!currentUser) return;
+      if (background) {
+        if (manual) showToast(error.message || 'อัปเดตข้อมูลไม่สำเร็จ', 'error');
+      } else {
+        dataStatus = 'error';
+        dataError = error.message || 'ไม่สามารถโหลดข้อมูลได้';
+        renderWorkspaceView(activeRoute);
+      }
+    })
+    .finally(() => { dataLoadPromise = null; setRefreshing(false); });
+  return dataLoadPromise;
+}
+
+function refreshDataNow() {
+  if (!currentUser || !appState) { loadAppData(); return; }
+  loadAppData({ manual: true });
+}
+
+function refreshIfStale(maxAgeMs) {
+  if (!currentUser || !appState || dataLoadPromise) return;
+  if (Date.now() - lastDataAt > maxAgeMs) loadAppData();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshIfStale(120000);
+});
 
 function startSessionTimer() {
   remainingSeconds = sessionTimeoutSeconds;
@@ -283,22 +436,46 @@ function resetSessionTimer() {
   }, { passive: true });
 });
 
-async function lockSessionNow(isAuto = false) {
-  if (currentUser) {
-    await recordAuditLog(isAuto ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย', 'สำเร็จ');
-  }
-  await waterLogout();
-  await saveEncryptedSession(null);
+/* ออกจากระบบ/ล็อกหน้าจอ: สลับกลับหน้า login ทันที แล้วค่อยแจ้งเซิร์ฟเวอร์เบื้องหลัง
+   reason: false = ผู้ใช้กดเอง, true = หมดเวลาอัตโนมัติ, 'expired' = เซิร์ฟเวอร์แจ้ง session หมดอายุ */
+function lockSessionNow(reason = false) {
+  if (!currentUser) return;
+  const wasUser = currentUser;
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
-  document.getElementById('app-shell').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
+  currentUser = null;
+  appState = null;
+  dataStatus = 'idle';
+  lastDataAt = 0;
+  renderedRoute = null;
+  activeRoute = 'dashboard';
+  saveEncryptedSession(null);
+  toggleMobileSidebar(false);
+  closeModal();
+  destroyActiveCharts();
+  document.getElementById('workspace-content').innerHTML = '';   // ไม่ทิ้งข้อมูลค้างบนจอเครื่องที่ใช้ร่วมกัน
   document.getElementById('login-password').value = '';
-  showToast(isAuto ? 'หมดเวลาเชื่อมต่ออัตโนมัติ กรุณาเข้าสู่ระบบใหม่' : 'ล็อกหน้าจอเรียบร้อยแล้ว', 'info');
+  clearLoginError();
+  showLoginScreen();
+  if (reason === 'expired') {
+    waterEndSession();
+    showLoginError('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+  } else {
+    waterEndSession(reason === true ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย (' + wasUser.fullName + ')');
+    showToast(reason === true ? 'หมดเวลาเชื่อมต่ออัตโนมัติ กรุณาเข้าสู่ระบบใหม่' : 'ออกจากระบบเรียบร้อยแล้ว', 'info');
+  }
 }
+window.onWaterSessionExpired = () => lockSessionNow('expired');
 
 function logoutUser() {
   lockSessionNow(false);
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const modal = document.getElementById('global-modal');
+  if (modal && !modal.classList.contains('hidden')) closeModal();
+  else toggleMobileSidebar(false);
+});
 
 function destroyActiveCharts() {
   activeCharts.forEach((c) => c.destroy());
@@ -312,9 +489,44 @@ function getVisibleBills() {
   return appState.bills;
 }
 
+function renderWorkspaceSkeleton(container) {
+  const card = '<div class="sk-card"><div class="skeleton sk-line" style="width:45%"></div><div class="skeleton sk-line-lg" style="width:70%"></div></div>';
+  const rows = Array.from({ length: 6 }, () => '<div class="skeleton sk-row"></div>').join('');
+  container.setAttribute('aria-busy', 'true');
+  container.innerHTML = `
+    <div role="status" aria-live="polite">
+      <span class="sr-only">กำลังโหลดข้อมูล…</span>
+      <div class="sk-grid">${card}${card}${card}${card}</div>
+      <div class="sk-card" style="margin-top:1rem"><div class="skeleton sk-line" style="width:30%;margin-bottom:1rem"></div>${rows}</div>
+    </div>`;
+}
+
+function renderWorkspaceError(container, message) {
+  container.removeAttribute('aria-busy');
+  container.innerHTML = `
+    <div class="sk-card state-card" role="alert">
+      <div class="state-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h2 class="state-title">โหลดข้อมูลไม่สำเร็จ</h2>
+      <p class="state-text">${escapeHtml(message)}</p>
+      <button type="button" onclick="loadAppData()" class="bg-theme-primary hover:bg-theme-primary-hover text-white px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+        <i class="fa-solid fa-rotate"></i><span>ลองใหม่</span>
+      </button>
+    </div>`;
+}
+
 function renderWorkspaceView(routeId) {
   destroyActiveCharts();
   const container = document.getElementById('workspace-content');
+  renderedRoute = routeId;
+  if (!appState) {
+    if (dataStatus === 'error') renderWorkspaceError(container, dataError);
+    else renderWorkspaceSkeleton(container);
+    return;
+  }
+  container.removeAttribute('aria-busy');
+  container.classList.remove('view-enter');
+  void container.offsetWidth;
+  container.classList.add('view-enter');
 
   switch (routeId) {
     case 'dashboard': renderDashboardView(container); break;
@@ -639,7 +851,10 @@ function onSelectMemberForBill() {
 async function readMeterFromCamera(input){
  const file=input.files&&input.files[0];if(!file)return;
  if(!window.Tesseract||typeof window.Tesseract.recognize!=='function'){showToast('ยังโหลดระบบอ่านตัวเลขจากภาพไม่สำเร็จ กรุณากรอกเลขมิเตอร์ด้วยตนเอง','error');input.value='';return;}
- showWaterLoading('readMeterImage');
+ const camLabel=document.querySelector('label[for="meter-camera-input"]');
+ const camHtml=camLabel?camLabel.innerHTML:'';
+ if(camLabel){camLabel.innerHTML='<span class="loading-spinner" aria-hidden="true"></span> กำลังอ่านเลขมิเตอร์จากภาพ…';camLabel.style.pointerEvents='none';camLabel.setAttribute('aria-busy','true');}
+ waterProgressStart();
  try{
   const result=await window.Tesseract.recognize(file,'eng',{logger:function(){}});
   const digits=(result.data.text.match(/\d[\d,]*/g)||[]).map(v=>v.replace(/,/g,'')).filter(v=>/^\d+$/.test(v));
@@ -647,7 +862,7 @@ async function readMeterFromCamera(input){
   const value=digits.sort((a,b)=>b.length-a.length)[0];document.getElementById('bill-curr').value=value;recalcNewBill();
   showToast('อ่านเลขจากภาพได้ '+value+' กรุณาตรวจสอบกับหน้าปัดก่อนออกบิล','success');
  }catch(error){showToast(error.message||'อ่านเลขมิเตอร์จากภาพไม่สำเร็จ','error');}
- finally{hideWaterLoading();input.value='';}
+ finally{waterProgressDone();input.value='';if(camLabel){camLabel.innerHTML=camHtml;camLabel.style.pointerEvents='';camLabel.removeAttribute('aria-busy');}}
 }
 function recalcNewBill() {
   const prev = Number(document.getElementById('bill-prev').value || 0);
@@ -1596,20 +1811,35 @@ function openSlipPreviewModal(billId) {
 
 window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
-  await initializeSystemData();
-  const savedSession = await loadEncryptedSession();
-  if (savedSession && appState) {
-    currentUser = savedSession;
-    if (['admin', 'treasurer', 'staff', 'member'].includes(currentUser.role)) enterApplication();
-    else {
-      await waterLogout();
-      await saveEncryptedSession(null);
-      document.getElementById('login-screen').classList.remove('hidden');
-      document.getElementById('app-shell').classList.add('hidden');
-    }
+  localStorage.removeItem(STORAGE_KEY_ENCRYPTED);   // ล้าง vault เก่าที่เลิกใช้แล้ว
+  const hasToken = !!sessionStorage.getItem(WATER_SESSION_KEY);
+  const saved = hasToken ? await loadEncryptedSession() : null;
+  if (saved && ['admin', 'treasurer', 'staff', 'member'].includes(saved.role)) {
+    // มี session อยู่แล้ว (รีเฟรชหน้า): เข้าแอปทันทีพร้อม skeleton แล้วโหลดข้อมูลเบื้องหลัง ไม่กะพริบผ่านหน้า login
+    currentUser = saved;
+    appState = null;
+    dataStatus = 'loading';
+    enterApplication();
+    loadAppData();
   } else {
+    if (hasToken) waterLogout();
     currentUser = null;
-    document.getElementById('login-screen').classList.remove('hidden');
-    document.getElementById('app-shell').classList.add('hidden');
+    sessionStorage.removeItem(STORAGE_KEY_SESSION);
+    showLoginScreen();
   }
+});
+
+/* ปุ่มแสดง/ซ่อนรหัสผ่าน */
+document.getElementById('toggle-password').addEventListener('click', () => {
+  const input = document.getElementById('login-password');
+  const btn = document.getElementById('toggle-password');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', String(show));
+  btn.setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+  btn.firstElementChild.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  input.focus();
+});
+['login-username', 'login-password'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', clearLoginError);
 });

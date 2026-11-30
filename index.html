@@ -6,19 +6,37 @@
   <meta name="theme-color" content="#1d4ed8" />
   <title>ระบบบริหารจัดการและออกบิลค่าน้ำประปาหมู่บ้าน</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://script.google.com" crossorigin />
+  <!-- CSS วิกฤต: ให้หน้าจอแรกที่เห็นเป็นหน้าโหลดสะอาด ไม่ใช่หน้าไม่มีสไตล์ระหว่างรอ Tailwind -->
+  <style>
+    #login-screen.hidden,#app-shell.hidden{display:none!important}
+    body{margin:0;background:#f1f5f9}
+  </style>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="min-h-screen flex flex-col">
+
+  <!-- 0. BOOT SPLASH: แสดงจนกว่าจะรู้ว่าต้องเปิดหน้า login หรือเข้าแอปต่อ -->
+  <div id="boot-splash" class="boot-splash" role="status" aria-live="polite">
+    <div class="boot-drop"><i class="fa-solid fa-droplet"></i></div>
+    <span class="loading-spinner" aria-hidden="true"></span>
+    <span>กำลังเปิดระบบ…</span>
+  </div>
+  <noscript><p style="padding:2rem;text-align:center">ระบบนี้ต้องเปิดใช้งาน JavaScript</p></noscript>
 
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- 1. LOGIN & SECURITY GATEWAY SCREEN -->
-  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950">
+  <div id="login-screen" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950">
     <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200/80">
       <div class="bg-theme-primary text-white p-6 text-center relative">
         <div class="w-16 h-16 bg-white/15 backdrop-blur-sm rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-inner border border-white/20">
@@ -29,24 +47,31 @@
       </div>
 
       <div class="p-6 sm:p-7 space-y-5">
-        <form id="login-form" class="space-y-3.5">
+        <form id="login-form" class="space-y-3.5" novalidate>
           <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username) หรือ บ้านเลขที่</label>
+            <label for="login-username" class="block text-xs font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username) หรือ บ้านเลขที่</label>
             <div class="relative">
-              <i class="fa-solid fa-user absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
-              <input type="text" id="login-username" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="กรอกชื่อผู้ใช้หรือบ้านเลขที่" />
+              <i class="fa-solid fa-user absolute left-3.5 top-3.5 text-slate-400 text-sm" aria-hidden="true"></i>
+              <input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 read-only:bg-slate-50" placeholder="กรอกชื่อผู้ใช้หรือบ้านเลขที่" />
             </div>
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">รหัสผ่าน / PIN</label>
+            <label for="login-password" class="block text-xs font-medium text-slate-700 mb-1">รหัสผ่าน / PIN</label>
             <div class="relative">
-              <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
-              <input type="password" id="login-password" required class="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••" />
+              <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-sm" aria-hidden="true"></i>
+              <input type="password" id="login-password" name="password" autocomplete="current-password" enterkeyhint="go" required class="w-full border border-slate-300 rounded-xl pl-10 pr-11 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 read-only:bg-slate-50" placeholder="••••" />
+              <button type="button" id="toggle-password" aria-label="แสดงรหัสผ่าน" aria-pressed="false" class="absolute right-1.5 top-1.5 w-9 h-9 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center">
+                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+              </button>
             </div>
           </div>
+          <p id="login-error" class="login-error" role="alert" hidden>
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true" style="margin-top:.15rem"></i>
+            <span></span>
+          </p>
           <button id="login-submit" type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover disabled:opacity-70 disabled:cursor-wait text-white font-semibold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-right-to-bracket"></i>
-            <span>เข้าสู่ระบบอย่างปลอดภัย</span>
+            <i id="login-submit-icon" class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
+            <span id="login-submit-label">เข้าสู่ระบบ</span>
           </button>
         </form>
       </div>
@@ -115,6 +140,10 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <span id="last-updated" class="hidden md:inline text-[11px] text-slate-400"></span>
+          <button id="refresh-btn" type="button" onclick="refreshDataNow()" title="รีเฟรชข้อมูลล่าสุด" aria-label="รีเฟรชข้อมูลล่าสุด" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+            <i id="refresh-icon" class="fa-solid fa-rotate text-sm" aria-hidden="true"></i>
+          </button>
           <button id="quick-btn-billing" onclick="navigateTo('billing-create')" class="hidden sm:inline-flex items-center gap-1.5 bg-theme-primary hover:bg-theme-primary-hover text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition">
             <i class="fa-solid fa-plus"></i>
             <span>ออกบิล</span>
@@ -122,7 +151,7 @@
         </div>
       </header>
 
-      <main id="workspace-content" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6"></main>
+      <main id="workspace-content" tabindex="-1" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6"></main>
     </div>
   </div>
 
@@ -137,5 +166,12 @@
   <script src="crypto.js"></script>
   <script src="app.js"></script>
   <script src="treasurer/treasurer.js"></script>
+  <script>
+    // กันกรณีสคริปต์หลักโหลดไม่สำเร็จ: ไม่ให้ค้างหน้า "กำลังเปิดระบบ" ตลอดไป
+    setTimeout(function () {
+      var s = document.getElementById('boot-splash');
+      if (s && !s.hidden) { s.hidden = true; var l = document.getElementById('login-screen'); if (l) l.classList.remove('hidden'); }
+    }, 10000);
+  </script>
 </body>
 </html>

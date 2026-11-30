@@ -1,117 +1,175 @@
-/* Water Bill API adapter. Configure the deployed Apps Script URL here. */
+/* Water Bill API adapter — non-blocking loading feedback.
+   - ไม่มี overlay เต็มจอ: ใช้แถบ progress บาง ๆ ด้านบน + ปุ่มที่กดหมุนเอง (disabled กันกดซ้ำ)
+   - มี timeout / ข้อความ error ภาษาไทยที่เข้าใจง่าย / แจ้ง error อัตโนมัติ */
 const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
+const WATER_API_TIMEOUT_MS = 30000;
+const WATER_READ_ACTIONS = ['getAllData', 'login', 'logout', 'recordAuditLog', 'getSlip'];
 
-const WATER_LOADING_LABELS = {
-  login: ['กำลังเข้าสู่ระบบ', 'กำลังตรวจสอบบัญชีผู้ใช้'],
-  getAllData: ['กำลังโหลดข้อมูล', 'กำลังดึงข้อมูลล่าสุด'],
-  readMeterImage: ['กำลังอ่านเลขมิเตอร์', 'กำลังประมวลผลภาพจากกล้อง'],
-  saveUser: ['กำลังบันทึกผู้ใช้งาน', 'กำลังบันทึกบัญชีและสิทธิ์'],
-  deleteUser: ['กำลังลบบัญชีผู้ใช้งาน', 'กำลังปรับปรุงทะเบียนบัญชี'],
-  resetPassword: ['กำลังรีเซ็ตรหัสผ่าน', 'กำลังบันทึกรหัสผ่านใหม่'],
-  saveBill: ['กำลังบันทึกและออกบิล', 'กำลังบันทึกเลขมิเตอร์และใบแจ้งหนี้'],
-  deleteBill: ['กำลังลบใบแจ้งหนี้', 'กำลังปรับปรุงประวัติบิล'],
-  payBill: ['กำลังส่งข้อมูลชำระเงิน', 'กำลังบันทึกการแจ้งชำระ'],
-  approveBill: ['กำลังปรับปรุงสถานะบิล', 'กำลังบันทึกผลตรวจสอบการชำระเงิน'],
-  saveFinanceRecord: ['กำลังบันทึกรายการการเงิน', 'กำลังบันทึกข้อมูลการเงิน'],
-  saveRates: ['กำลังบันทึกอัตราค่าน้ำ', 'กำลังปรับปรุงอัตราค่าบริการ'],
-  saveVillage: ['กำลังบันทึกข้อมูลหมู่บ้าน', 'กำลังปรับปรุงข้อมูลหัวบิล'],
-  saveBank: ['กำลังบันทึกบัญชีรับชำระ', 'กำลังปรับปรุงข้อมูลบัญชี'],
-  logout: ['กำลังออกจากระบบ', 'กำลังปิดเซสชันอย่างปลอดภัย']
-};
-let waterLoadingCount = 0;
-let waterLoadingTitle = '';
-let waterLoadingDetail = '';
-let waterLoadingVariant = 'spinner';
+let waterPending = 0;
+let waterBarTimer = null;
+let waterWritesPending = 0;        // จำนวนคำสั่งเขียนข้อมูลที่ยังค้างอยู่
+let waterLastWriteAt = 0;          // เวลาที่มีการเขียนข้อมูลล่าสุด (เริ่ม/จบ) ใช้ทิ้งผล refresh ที่อาจเก่ากว่าข้อมูลที่เพิ่งบันทึก
+let waterLastClick = { el: null, at: 0 };
+let waterDataInflight = null;
+let waterAuditQueue = Promise.resolve();
 
-function showWaterLoading(action, options = {}) {
-  const copy = WATER_LOADING_LABELS[action] || ['กำลังดำเนินการ', 'กำลังติดต่อระบบ กรุณารอสักครู่'];
-  waterLoadingCount += 1;
-  if (waterLoadingCount === 1) {
-    waterLoadingTitle = copy[0];
-    waterLoadingDetail = copy[1];
-    waterLoadingVariant = options.variant || 'spinner';
+/* ---------- แถบ progress ด้านบน (แสดงเมื่อช้ากว่า 150ms เท่านั้น ไม่กะพริบ) ---------- */
+function waterProgressEl() {
+  let bar = document.getElementById('water-progress');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'water-progress';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'กำลังติดต่อเซิร์ฟเวอร์');
+    document.body.appendChild(bar);
   }
-  let modal = document.getElementById('water-loading-dialog');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'water-loading-dialog';
-    modal.className = 'water-loading-overlay';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-live', 'polite');
-    modal.setAttribute('aria-label', 'สถานะการทำงาน');
-    modal.innerHTML = '<div class="water-loading-card"><div class="water-loading-mascot" aria-hidden="true"><i class="fa-solid fa-droplet"></i></div><div class="water-loading-ring" aria-hidden="true"></div><h2 id="water-loading-title"></h2><p id="water-loading-detail"></p><div id="water-loading-stepper" class="water-loading-stepper" hidden><div class="water-loading-step" data-step="1"><span>1</span><small>ตรวจสอบบัญชี</small></div><i></i><div class="water-loading-step" data-step="2"><span>2</span><small>โหลดข้อมูล</small></div><i></i><div class="water-loading-step" data-step="3"><span>3</span><small>เตรียมหน้าหลัก</small></div></div><div class="water-loading-progress"><span id="water-loading-progress-bar"></span></div><span class="water-loading-footnote">กรุณารอสักครู่</span></div>';
-    document.body.appendChild(modal);
-  }
-  const stepper = document.getElementById('water-loading-stepper');
-  stepper.hidden = waterLoadingVariant !== 'stepper';
-  document.getElementById('water-loading-title').textContent = waterLoadingTitle;
-  document.getElementById('water-loading-detail').textContent = waterLoadingDetail;
-  document.getElementById('water-loading-progress-bar').style.width = options.step ? (options.step * 33.333) + '%' : '18%';
-  if (waterLoadingVariant === 'stepper') updateWaterLoadingStep(options.step || 1);
-  modal.setAttribute('aria-hidden', 'false');
-  document.querySelectorAll('#login-screen, #app-shell').forEach((surface) => { surface.inert = true; surface.setAttribute('aria-busy', 'true'); });
-  modal.classList.add('is-visible');
+  return bar;
+}
+function waterProgressStart() {
+  waterPending += 1;
+  if (waterPending !== 1) return;
+  clearTimeout(waterBarTimer);
+  waterBarTimer = setTimeout(() => waterProgressEl().classList.add('is-active'), 150);
+}
+function waterProgressDone() {
+  waterPending = Math.max(0, waterPending - 1);
+  if (waterPending > 0) return;
+  clearTimeout(waterBarTimer);
+  const bar = document.getElementById('water-progress');
+  if (bar) bar.classList.remove('is-active');
 }
 
-function updateWaterLoadingStep(step, detail) {
-  const modal = document.getElementById('water-loading-dialog');
-  if (!modal) return;
-  const steps = modal.querySelectorAll('.water-loading-step');
-  steps.forEach((node) => {
-    const n = Number(node.dataset.step);
-    node.classList.toggle('is-active', n === step);
-    node.classList.toggle('is-complete', n < step);
-  });
-  const bar = document.getElementById('water-loading-progress-bar');
-  if (bar) bar.style.width = (step * 33.333) + '%';
-  if (detail) document.getElementById('water-loading-detail').textContent = detail;
-}
+/* ---------- ปุ่มที่กด: หมุน + disabled ระหว่างรอ ---------- */
+document.addEventListener('click', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('button') : null;
+  waterLastClick = { el, at: Date.now() };
+}, true);
+document.addEventListener('submit', (e) => {
+  const el = e.submitter || (e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"], button:not([type])') : null);
+  waterLastClick = { el, at: Date.now() };
+}, true);
 
-function hideWaterLoading() {
-  waterLoadingCount = Math.max(0, waterLoadingCount - 1);
-  if (waterLoadingCount === 0) {
-    const modal = document.getElementById('water-loading-dialog');
-    if (modal) {
-      modal.classList.remove('is-visible');
-      modal.setAttribute('aria-hidden', 'true');
-      document.querySelectorAll('#login-screen, #app-shell').forEach((surface) => { surface.inert = false; surface.removeAttribute('aria-busy'); });
-    }
+function waterPickBusyButton(opts) {
+  if (opts.silent || opts.busyButton === false) return null;
+  const btn = opts.busyButton || waterLastClick.el;
+  if (!btn || !btn.isConnected || btn.disabled) return null;
+  if (!opts.busyButton && Date.now() - waterLastClick.at > 10000) return null;
+  return btn;
+}
+function waterSetBusy(btn, on) {
+  if (!btn) return;
+  if (on) {
+    btn.__wbBusy = (btn.__wbBusy || 0) + 1;
+    if (btn.__wbBusy > 1) return;
+    btn.__wbWasDisabled = btn.disabled;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    const spin = document.createElement('span');
+    spin.className = 'loading-spinner btn-spinner';
+    spin.setAttribute('aria-hidden', 'true');
+    btn.insertBefore(spin, btn.firstChild);
+    btn.__wbSpinner = spin;
+  } else {
+    btn.__wbBusy = Math.max(0, (btn.__wbBusy || 1) - 1);
+    if (btn.__wbBusy > 0) return;
+    btn.disabled = !!btn.__wbWasDisabled;
+    btn.removeAttribute('aria-busy');
+    if (btn.__wbSpinner) btn.__wbSpinner.remove();
+    btn.__wbSpinner = null;
   }
 }
 
-function waterApiRequest(action, data = {}, token = '') {
+/* ---------- ข้อความ error ภาษาไทย ---------- */
+function waterFriendlyError(err) {
+  if (err && err.name === 'AbortError') return new Error('เซิร์ฟเวอร์ตอบสนองช้าเกินไป กรุณาลองใหม่อีกครั้ง');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return new Error('ไม่มีการเชื่อมต่ออินเทอร์เน็ต กรุณาตรวจสอบสัญญาณแล้วลองใหม่');
+  if (err instanceof TypeError) return new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  return err instanceof Error ? err : new Error(String(err || 'เกิดข้อผิดพลาด'));
+}
+
+/* ---------- ตัวเรียก API หลัก ----------
+   opts.silent      = true  → ไม่แสดง progress/ปุ่มหมุน/toast (ใช้กับงานเบื้องหลัง)
+   opts.toast       = false → ไม่ toast error เอง (ผู้เรียกจัดการข้อความเอง เช่น หน้า login)
+   opts.busyButton  = false → ไม่ผูกกับปุ่มที่เพิ่งกด / หรือส่ง element ปุ่มมาโดยตรง
+   opts.timeout     = ms                                                                   */
+function waterApiRequest(action, data = {}, token = '', opts = {}) {
   if (!WATER_API_URL || !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(WATER_API_URL)) {
     return Promise.reject(new Error('ยังไม่ได้ตั้งค่า Google Apps Script Web App URL'));
   }
-  showWaterLoading(action);
+  const silent = !!opts.silent;
+  const btn = waterPickBusyButton(opts);
+  const authToken = token || sessionStorage.getItem(WATER_SESSION_KEY) || '';
+  const isWrite = !WATER_READ_ACTIONS.includes(action);
+  if (isWrite) { waterWritesPending += 1; waterLastWriteAt = Date.now(); }
+  if (!silent) { waterProgressStart(); waterSetBusy(btn, true); }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout || WATER_API_TIMEOUT_MS);
+
   return fetch(WATER_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, session_token: token || sessionStorage.getItem(WATER_SESSION_KEY) || '', ...data })
-  }).then(async response => {
+    body: JSON.stringify({ action, session_token: authToken, ...data }),
+    signal: ctrl.signal
+  }).then(async (response) => {
     if (!response.ok) throw new Error('API ตอบกลับ HTTP ' + response.status);
     const result = await response.json();
-    if (!result || result.status !== 'success') throw new Error(result?.message || 'ไม่สามารถดำเนินการได้');
+    if (!result || result.status !== 'success') {
+      const err = new Error(result?.message || 'ไม่สามารถดำเนินการได้');
+      err.sessionExpired = /Session หมดอายุ/.test(err.message);
+      throw err;
+    }
     return result;
-  }).finally(hideWaterLoading);
+  }).catch((raw) => {
+    const err = waterFriendlyError(raw);
+    if (err.sessionExpired && typeof window.onWaterSessionExpired === 'function') window.onWaterSessionExpired();
+    else if (!silent && opts.toast !== false && typeof showToast === 'function') { showToast(err.message, 'error'); err.toasted = true; }
+    throw err;
+  }).finally(() => {
+    clearTimeout(timer);
+    if (isWrite) { waterWritesPending = Math.max(0, waterWritesPending - 1); waterLastWriteAt = Date.now(); }
+    if (!silent) { waterProgressDone(); waterSetBusy(btn, false); }
+  });
 }
 
+function waterWriteActivitySince(t) { return waterWritesPending > 0 || waterLastWriteAt >= t; }
+
 async function waterLogin(username, password) {
-  const result = await waterApiRequest('login', { username, password }, '');
+  const result = await waterApiRequest('login', { username, password }, '', { toast: false, busyButton: false });
   if (!result.session_token || !result.user) throw new Error('API ไม่ส่งข้อมูล Session กลับมา');
   sessionStorage.setItem(WATER_SESSION_KEY, result.session_token);
   return result.user;
 }
 
-async function waterLoadData() {
-  return waterApiRequest('getAllData');
+/* โหลดข้อมูลทั้งหมด: ถ้ากำลังโหลดอยู่ ใช้ request เดิม ไม่ยิงซ้ำ */
+function waterLoadData(opts = {}) {
+  if (waterDataInflight) return waterDataInflight;
+  waterDataInflight = waterApiRequest('getAllData', {}, '', { silent: !!opts.silent, toast: opts.toast, busyButton: false })
+    .finally(() => { waterDataInflight = null; });
+  return waterDataInflight;
 }
 
-async function waterLogout() {
-  try { await waterApiRequest('logout'); } catch (_) {}
+/* ออกจากระบบ: เคลียร์ token ทันที แล้วค่อยแจ้งเซิร์ฟเวอร์เบื้องหลัง (ไม่ให้ผู้ใช้ต้องรอ) */
+function waterEndSession(auditAction, auditDetail) {
+  const token = sessionStorage.getItem(WATER_SESSION_KEY) || '';
   sessionStorage.removeItem(WATER_SESSION_KEY);
+  if (!token) return;
+  const quiet = { silent: true };
+  const audit = auditAction
+    ? waterApiRequest('recordAuditLog', { action_name: auditAction, detail: auditDetail || '', log_status: 'สำเร็จ' }, token, quiet).catch(() => {})
+    : Promise.resolve();
+  audit.then(() => waterApiRequest('logout', {}, token, quiet)).catch(() => {});
+}
+function waterLogout() { waterEndSession(); return Promise.resolve(); }
+
+/* Audit log: ส่งเบื้องหลังทีละรายการ ไม่บล็อกหน้าจอและไม่ทำให้ผู้ใช้ต้องรอเพิ่ม */
+function waterQueueAudit(payload) {
+  const token = sessionStorage.getItem(WATER_SESSION_KEY) || '';
+  waterAuditQueue = waterAuditQueue
+    .then(() => waterApiRequest('recordAuditLog', payload, token, { silent: true }))
+    .catch((error) => console.warn('ไม่สามารถบันทึก Audit Log บน Google Sheets ได้:', error));
+  return waterAuditQueue;
 }
 
 function waterMapData(data) {

@@ -127,34 +127,14 @@ function getRoleLabel(role) {
   return map[role] || role;
 }
 
-async function recordAuditLog(action, detail, status = 'สำเร็จ') {
-  try {
-    await waterApiRequest('recordAuditLog', { action_name: action, detail, log_status: status });
-    if (appState && appState.auditLogs) appState.auditLogs.unshift({
-      id: 'server-log-' + Date.now(), timestamp: new Date().toLocaleString('th-TH'),
-      actor: currentUser ? currentUser.fullName : 'ระบบ', action, detail, status
-    });
-  } catch (error) {
-    console.warn('ไม่สามารถบันทึก Audit Log บน Google Sheets ได้:', error);
-  }
-}
-
-async function initializeSystemData() {
-  // Remove the obsolete encrypted mock-data vault; Google Sheets is now authoritative.
-  localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
-  const token = sessionStorage.getItem(WATER_SESSION_KEY) || '';
-  if (!token) { appState = null; currentUser = null; sessionStorage.removeItem(STORAGE_KEY_SESSION); return; }
-  try {
-    const response = await waterLoadData();
-    appState = waterMapData(response);
-    const saved = await loadEncryptedSession();
-    if (saved) currentUser = saved;
-  } catch (error) {
-    console.warn('Google Sheets load failed:', error);
-    appState = null; currentUser = null;
-    sessionStorage.removeItem(WATER_SESSION_KEY);
-    sessionStorage.removeItem(STORAGE_KEY_SESSION);
-  }
+function recordAuditLog(action, detail, status = 'สำเร็จ') {
+  // อัปเดตหน้าจอทันที แล้วส่งขึ้น Google Sheets เบื้องหลัง (ไม่บล็อกผู้ใช้ ไม่มี overlay)
+  if (appState && appState.auditLogs) appState.auditLogs.unshift({
+    id: 'local-log-' + Date.now(), timestamp: new Date().toLocaleString('th-TH'),
+    actor: currentUser ? currentUser.fullName : 'ระบบ', action, detail, status
+  });
+  waterQueueAudit({ action_name: action, detail, log_status: status });
+  return Promise.resolve();
 }
 
 /* Theme Helper */
@@ -207,16 +187,25 @@ function formatMoney(val) {
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
+  const text = String(message || '');
+  const dup = Array.from(container.children).some((n) => n.dataset.msg === text);
+  if (dup) return;
   const colors = { success: 'bg-emerald-600 text-white', error: 'bg-red-600 text-white', info: 'bg-slate-800 text-white' };
   const icons = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
   const toast = document.createElement('div');
+  toast.dataset.msg = text;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
   toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-xl text-xs font-medium flex items-center gap-2.5 pointer-events-auto transition-all duration-300`;
-  toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${message}</span>`;
+  const icon = document.createElement('i');
+  icon.className = `fa-solid ${icons[type]} text-sm`;
+  const span = document.createElement('span');
+  span.textContent = text;
+  toast.append(icon, span);
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
     setTimeout(() => toast.remove(), 300);
-  }, 3200);
+  }, type === 'error' ? 5000 : 3200);
 }
 
 function openModal(htmlContent, maxWidthClass = 'max-w-2xl') {
