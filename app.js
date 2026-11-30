@@ -244,11 +244,7 @@ function enterApplication() {
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
 
   const btnBill = document.getElementById('quick-btn-billing');
-  const btnTreas = document.getElementById('quick-btn-treasurer');
-  const sideTreas = document.getElementById('sidebar-treasurer-link');
   btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
-  btnTreas.classList.toggle('hidden', !['admin', 'treasurer'].includes(currentUser.role));
-  sideTreas.classList.toggle('hidden', !['admin', 'treasurer'].includes(currentUser.role));
 
   sessionTimeoutSeconds = (appState.security?.timeoutMinutes || 15) * 60;
   startSessionTimer();
