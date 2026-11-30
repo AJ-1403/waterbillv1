@@ -189,20 +189,16 @@ function navigateTo(routeId, force = false) {
 
 function updateTopHeader(routeId) {
   const titleEl = document.getElementById('top-page-title');
-  const breadEl = document.getElementById('top-breadcrumb');
-  let groupLabel = 'หน้าหลัก';
   let pageLabel = 'แดชบอร์ด (ภาพรวมระบบ)';
 
   for (const item of MENU_STRUCTURE) {
     if (item.id === routeId) {
-      groupLabel = 'หน้าหลัก';
       pageLabel = item.label;
       break;
     }
     if (item.children) {
       const found = item.children.find((c) => c.id === routeId);
       if (found) {
-        groupLabel = item.label;
         pageLabel = found.label;
         openMenuGroups[item.id] = true;
         break;
@@ -210,15 +206,8 @@ function updateTopHeader(routeId) {
     }
   }
 
-  titleEl.innerText = pageLabel;
+  if (titleEl) titleEl.innerText = pageLabel;
   document.title = pageLabel + ' · ประปาหมู่บ้าน';
-  breadEl.innerHTML = `
-    <span>ระบบประปาหมู่บ้าน</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span>${groupLabel}</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span class="text-theme-primary font-semibold">${pageLabel}</span>
-  `;
 }
 
 /* =========================================================================
@@ -323,9 +312,6 @@ function enterApplication() {
   document.getElementById('sidebar-user-name').innerText = currentUser.fullName;
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
-
-  const btnBill = document.getElementById('quick-btn-billing');
-  btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
 
   startSessionTimer();
   navigateTo(defaultRouteFor(currentUser.role), true);
