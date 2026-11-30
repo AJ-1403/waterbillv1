@@ -102,7 +102,9 @@ function handleRequest(e) {
       case 'deleteBill':
         if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ลบบิล'});
         result = deleteRow('Bills', 'bill_id', payload.id); break;
-      case 'payBill': result = updateBillPayment(requester, payload.bill_id, payload.payment_method, payload.slip_base64); break;
+      case 'payBill':
+        if (!requireRole(requester, ['resident'])) return jsonOutput({status:'error',message:'เฉพาะสมาชิกผู้ใช้น้ำเท่านั้นที่แจ้งชำระบิลได้'});
+        result = updateBillPayment(requester, payload.bill_id, payload.payment_method, payload.slip_base64); break;
       case 'approveBill':
         if (!requireRole(requester, ['admin','staff','treasurer'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์อนุมัติการชำระ'});
         result = approveBillStatus(requester, payload.bill_id, payload.status, payload.payment_method, payload.collected_by); break;
