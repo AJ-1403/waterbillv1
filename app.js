@@ -204,9 +204,6 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('login-username').value.trim();
   const pwd = document.getElementById('login-password').value;
-  const button = e.submitter || document.querySelector('#login-form button[type="submit"]');
-  const originalButton = button?.innerHTML;
-  if (button) { button.disabled = true; button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>กำลังตรวจสอบและโหลดข้อมูล…</span>'; button.setAttribute('aria-busy', 'true'); }
   try {
     const rawUser = await waterLogin(uname, pwd);
     const user = {
@@ -226,7 +223,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     enterApplication();
   } catch (error) {
     showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
-  } finally { if (button) { button.disabled = false; button.innerHTML = originalButton; button.removeAttribute('aria-busy'); } }
+  }
 });
 
 function enterApplication() {
@@ -1012,44 +1009,79 @@ function renderOtherLedgerView(container) {
 }
 
 function renderMembersMasterView(container) {
-  const canEdit = ['admin', 'staff'].includes(currentUser.role);
+  const canEdit = currentUser.role === 'admin';
   container.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-bold text-base text-slate-800">ทะเบียนรายชื่อผู้ใช้น้ำ / สมาชิกหมู่บ้าน</h2>
-          <p class="text-xs text-slate-500">รหัสผ่านของสมาชิกถูกเข้ารหัส SHA-256 ป้องกันการเปิดดู</p>
+    <section class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+      <header class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-bold text-base text-slate-800">ทะเบียนรายชื่อผู้ใช้น้ำ</h2>
+        <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <input id="member-search" type="search" oninput="filterMemberRows()" placeholder="ค้นหาบ้านเลขที่ ชื่อ หรือเบอร์โทร" class="border rounded-xl px-3 py-2 text-sm w-full sm:w-72" aria-label="ค้นหารายชื่อผู้ใช้น้ำ">
+          ${canEdit ? '<button onclick="openMemberModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs font-semibold">+ เพิ่มผู้ใช้น้ำ</button>' : ''}
         </div>
-        ${canEdit ? `<button onclick="openAddMemberModal()" class="bg-theme-primary hover:bg-theme-primary-hover text-white px-4 py-2 rounded-xl text-xs font-semibold shadow">+ เพิ่มผู้ใช้น้ำใหม่</button>` : ''}
-      </div>
+      </header>
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 border-b text-slate-600">
-              <th class="p-3">บ้านเลขที่</th>
-              <th class="p-3">ชื่อ-นามสกุลผู้ใช้น้ำ</th>
-              <th class="p-3">เบอร์โทรศัพท์</th>
-              <th class="p-3 text-right">เลขมิเตอร์ล่าสุด</th>
-              <th class="p-3">ความปลอดภัยรหัสผ่าน</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${appState.members.map((m) => `
-              <tr class="hover:bg-slate-50">
-                <td class="p-3 font-bold text-theme-primary">${m.houseNo}</td>
-                <td class="p-3 font-medium">${m.fullName}</td>
-                <td class="p-3 text-slate-600">${m.phone || '-'}</td>
-                <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
-                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Hash</span></td>
-              </tr>
-            `).join('')}
-          </tbody>
+          <thead><tr class="bg-slate-50 border-b text-slate-600">
+            <th class="p-3">บ้านเลขที่</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">เบอร์โทรศัพท์</th>
+            <th class="p-3">เลขมิเตอร์เริ่มต้น</th><th class="p-3 text-right">เลขมิเตอร์ล่าสุด</th>
+            <th class="p-3">รีเซ็ตรหัสผ่าน</th>${canEdit ? '<th class="p-3">จัดการ</th>' : ''}
+          </tr></thead>
+          <tbody id="member-table-body" class="divide-y divide-slate-100">${appState.members.map(renderMemberRow).join('')}</tbody>
         </table>
       </div>
-    </div>
-  `;
+    </section>`;
 }
-
+function renderMemberRow(m) {
+ return `<tr class="hover:bg-slate-50">
+  <td class="p-3 font-bold text-theme-primary">${m.houseNo}</td><td class="p-3 font-medium">${m.fullName}</td>
+  <td class="p-3">${m.phone || '-'}</td><td class="p-3 font-mono">${m.meterNo || '-'}</td>
+  <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
+  <td class="p-3"><button onclick="openResetUserPasswordModal('${m.id}','${String(m.fullName).replace(/'/g,"&#39;")}')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button></td>
+  ${currentUser.role === 'admin' ? `<td class="p-3 whitespace-nowrap"><button onclick="openMemberModal('${m.id}')" class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs">แก้ไข</button> <button onclick="deleteMemberAccount('${m.id}')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs">ลบ</button></td>` : ''}
+ </tr>`;
+}
+function filterMemberRows() {
+ const q=(document.getElementById('member-search')?.value||'').trim().toLowerCase();
+ const rows=appState.members.filter(m=>[m.houseNo,m.fullName,m.phone,m.meterNo].some(v=>String(v||'').toLowerCase().includes(q)));
+ const body=document.getElementById('member-table-body');
+ if(body) body.innerHTML=rows.map(renderMemberRow).join('') || '<tr><td colspan="7" class="p-6 text-center text-slate-400">ไม่พบรายชื่อที่ตรงกับคำค้นหา</td></tr>';
+}
+function openMemberModal(memberId='') {
+ if(currentUser.role!=='admin'){showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขทะเบียนผู้ใช้น้ำได้','error');return;}
+ const member=memberId?appState.members.find(m=>m.id===memberId):null;
+ const editing=!!member;
+ openModal(`
+  <div class="p-5 sm:p-6 space-y-4"><h3 class="font-bold">${editing?'แก้ไขทะเบียนผู้ใช้น้ำ':'เพิ่มทะเบียนผู้ใช้น้ำ'}</h3>
+   <form id="member-editor-form" class="space-y-3 text-sm">
+    <label class="block">บ้านเลขที่<input id="member-house" required class="w-full border rounded-xl p-2.5" value="${member?.houseNo||''}" ${editing?'readonly':''}></label>
+    <label class="block">ชื่อ-นามสกุล<input id="member-name" required class="w-full border rounded-xl p-2.5" value="${member?.fullName||''}"></label>
+    <label class="block">เบอร์โทรศัพท์<input id="member-phone" class="w-full border rounded-xl p-2.5" value="${member?.phone||''}"></label>
+    <label class="block">เลขมิเตอร์เริ่มต้น / หมายเลขมิเตอร์<input id="member-meter-no" class="w-full border rounded-xl p-2.5" value="${member?.meterNo||''}"></label>
+    <label class="block">เลขมิเตอร์ล่าสุด<input id="member-last-meter" type="number" min="0" required class="w-full border rounded-xl p-2.5" value="${member?.lastMeter??0}"></label>
+    ${editing?'':'<label class="block">รหัสผ่านเริ่มต้น<input id="member-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>'}
+    <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button class="bg-theme-primary text-white px-4 py-2 rounded-xl" type="submit">${editing?'บันทึกการแก้ไข':'เพิ่มผู้ใช้น้ำ'}</button></div>
+   </form>
+  </div>`);
+ document.getElementById('member-editor-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const payload={user_id:member?.userId||member?.id||('U-'+Date.now()),username:member?.username||document.getElementById('member-house').value.trim(),role:'resident',full_name:document.getElementById('member-name').value.trim(),house_no:document.getElementById('member-house').value.trim(),phone:document.getElementById('member-phone').value.trim(),meter_no:document.getElementById('member-meter-no').value.trim(),last_meter:String(document.getElementById('member-last-meter').value)};
+  if(!editing) payload.password=document.getElementById('member-password').value;
+  await waterApiRequest('saveUser',{data:payload});
+  if(editing){Object.assign(member,{fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});}
+  else appState.members.push({id:payload.user_id,userId:payload.user_id,username:payload.username,role:'member',houseNo:payload.house_no,fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});
+  await recordAuditLog(editing?'แก้ไขทะเบียนผู้ใช้น้ำ':'เพิ่มทะเบียนผู้ใช้น้ำ', 'บ้านเลขที่ '+payload.house_no);
+  closeModal();showToast(editing?'แก้ไขข้อมูลผู้ใช้น้ำแล้ว':'เพิ่มผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
+ });
+}
+async function deleteMemberAccount(id) {
+ if(currentUser.role!=='admin')return showToast('ไม่มีสิทธิ์ลบผู้ใช้น้ำ','error');
+ const member=appState.members.find(m=>m.id===id);if(!member)return;
+ if(!confirm('ยืนยันลบทะเบียนผู้ใช้น้ำบ้านเลขที่ '+member.houseNo+'?'))return;
+ await waterApiRequest('deleteUser',{id});
+ appState.members=appState.members.filter(m=>m.id!==id);
+ await recordAuditLog('ลบทะเบียนผู้ใช้น้ำ','บ้านเลขที่ '+member.houseNo);
+ showToast('ลบทะเบียนผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
+}
 function openAddMemberModal() {
   openModal(`
     <div class="p-6 space-y-4">
@@ -1133,46 +1165,38 @@ function renderRatesMasterView(container) {
 }
 
 function renderUsersMasterView(container) {
-  container.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-bold text-base text-slate-800">จัดการผู้ใช้งานและสิทธิ์การเข้าถึง (RBAC)</h2>
-          <p class="text-xs text-slate-500">กำหนดบทบาทผู้ดูแลระบบ เหรัญญิก พนักงานออกบิล และรีเซ็ตรหัสผ่าน</p>
-        </div>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 border-b text-slate-600">
-              <th class="p-3">Username</th>
-              <th class="p-3">ชื่อ-นามสกุล</th>
-              <th class="p-3">บทบาทสิทธิ์ (Role)</th>
-              <th class="p-3">ตำแหน่ง</th>
-              <th class="p-3 text-center">จัดการความปลอดภัย</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${appState.users.map((u) => `
-              <tr class="hover:bg-slate-50">
-                <td class="p-3 font-mono font-bold text-theme-primary">${u.username}</td>
-                <td class="p-3 font-medium">${u.fullName}</td>
-                <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">${getRoleLabel(u.role)}</span></td>
-                <td class="p-3 text-xs text-slate-500">${u.position}</td>
-                <td class="p-3 text-center">
-                  <button onclick="openResetUserPasswordModal('${u.id}', '${u.fullName}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
-                    <i class="fa-solid fa-key"></i> รีเซ็ตรหัสผ่าน
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+ if(currentUser.role!=='admin'){container.innerHTML='<p class="p-6">ไม่มีสิทธิ์เข้าถึง</p>';return;}
+ container.innerHTML=`
+ <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+  <header class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-bold">จัดการผู้ใช้งานและสิทธิ์</h2><p class="text-xs text-slate-500">เพิ่มบัญชีผู้ดูแล เหรัญญิก และเจ้าหน้าที่ พร้อมกำหนด Role</p></div><button onclick="openSystemUserModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs">+ เพิ่มผู้ใช้งาน</button></header>
+  <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm"><thead><tr class="bg-slate-50"><th class="p-3">Username</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">Role</th><th class="p-3">ตำแหน่ง</th><th class="p-3">รหัสผ่าน</th><th class="p-3">จัดการ</th></tr></thead><tbody class="divide-y">
+  ${appState.users.map(u=>`<tr><td class="p-3 font-mono">${u.username}</td><td class="p-3">${u.fullName}</td><td class="p-3">${getRoleLabel(u.role)}</td><td class="p-3">${u.position||'-'}</td><td class="p-3"><button onclick="openResetUserPasswordModal('${u.id}','${String(u.fullName).replace(/'/g,"&#39;")}')" class="bg-indigo-600 text-white px-2 py-1 rounded-lg">รีเซ็ตรหัสผ่าน</button></td><td class="p-3"><button onclick="deleteSystemUser('${u.id}')" class="bg-red-50 text-red-700 px-2 py-1 rounded-lg">ลบ</button></td></tr>`).join('')}
+  </tbody></table></div></section>`;
 }
-
+function openSystemUserModal(){
+ if(currentUser.role!=='admin')return;
+ openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">เพิ่มบัญชีผู้ใช้งานและกำหนดสิทธิ์</h3><form id="system-user-form" class="space-y-3">
+ <label class="block text-xs">Username<input id="su-username" required class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">ชื่อ-นามสกุล<input id="su-name" required class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">บทบาท<select id="su-role" class="w-full border rounded-xl p-2.5"><option value="admin">Admin</option><option value="treasurer">Treasurer</option><option value="staff">Staff</option></select></label>
+ <label class="block text-xs">ตำแหน่ง<input id="su-position" class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">รหัสผ่านเริ่มต้น<input id="su-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>
+ <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">สร้างบัญชี</button></div></form></div>`);
+ document.getElementById('system-user-form').addEventListener('submit',async e=>{
+  e.preventDefault();const id='U-'+Date.now(),username=document.getElementById('su-username').value.trim();
+  const user={user_id:id,username,role:document.getElementById('su-role').value,full_name:document.getElementById('su-name').value.trim(),position:document.getElementById('su-position').value.trim(),password:document.getElementById('su-password').value,status:'active'};
+  await waterApiRequest('saveUser',{data:user});appState.users.push({id,userId:id,username,role:user.role,fullName:user.full_name,position:user.position});
+  await recordAuditLog('เพิ่มบัญชีผู้ใช้งาน',username);closeModal();showToast('เพิ่มบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
+ });
+}
+async function deleteSystemUser(id){
+ if(currentUser.role!=='admin')return;
+ const user=appState.users.find(u=>u.id===id);if(!user)return;
+ if(user.id===currentUser.id)return showToast('ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้','error');
+ if(!confirm('ยืนยันลบบัญชี '+user.username+'?'))return;
+ await waterApiRequest('deleteUser',{id});appState.users=appState.users.filter(u=>u.id!==id);
+ await recordAuditLog('ลบบัญชีผู้ใช้งาน',user.username);showToast('ลบบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
+}
 function openResetUserPasswordModal(userId, fullName) {
   openModal(`
     <div class="p-6 space-y-4">
