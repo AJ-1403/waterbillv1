@@ -51,7 +51,7 @@ function renderTrOverview(container) {
   container.innerHTML = `
     <div class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-700 text-white p-6 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
       <div>
-        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">พอร์ทัลเหรัญญิกเฉพาะทาง (V5)</span>
+        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">ภาพรวมการเงิน</span>
         <h2 class="text-2xl font-bold mt-2">ยอดเงินกองทุนประปาคงเหลือสุทธิ: ${formatMoney(m.netFundBalance)} บาท</h2>
         <p class="text-xs text-emerald-100 mt-1">บัญชีรับชำระ: ${appState.bank.bankName} เลขที่ <b>${appState.bank.accountNo}</b></p>
       </div>
