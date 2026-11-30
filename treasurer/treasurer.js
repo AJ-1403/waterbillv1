@@ -22,7 +22,6 @@ function toggleTrSidebar(show) {
 }
 
 function enterTreasurerPortal() {
-  document.getElementById('treasurer-login-gate').classList.add('hidden');
   document.getElementById('treasurer-shell').classList.remove('hidden');
   document.getElementById('tr-user-name').innerText = currentUser.fullName;
   document.getElementById('tr-user-role').innerText = getRoleLabel(currentUser.role);
