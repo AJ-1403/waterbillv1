@@ -631,7 +631,7 @@ async function readMeterFromCamera(input){
  showWaterLoading('readMeterImage');
  try{
   const result=await window.Tesseract.recognize(file,'eng',{logger:function(){}});
-  const digits=(result.data.text.match(/\\d[\\d,]*/g)||[]).map(v=>v.replace(/,/g,'')).filter(v=>/^\\d+$/.test(v));
+  const digits=(result.data.text.match(/\d[\d,]*/g)||[]).map(v=>v.replace(/,/g,'')).filter(v=>/^\d+$/.test(v));
   if(!digits.length)throw new Error('ไม่พบตัวเลขในภาพ กรุณาถ่ายใหม่หรือกรอกเอง');
   const value=digits.sort((a,b)=>b.length-a.length)[0];document.getElementById('bill-curr').value=value;recalcNewBill();
   showToast('อ่านเลขจากภาพได้ '+value+' กรุณาตรวจสอบกับหน้าปัดก่อนออกบิล','success');
