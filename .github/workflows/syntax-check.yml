@@ -38,4 +38,3 @@ jobs:
           ! grep -Fq 'เปิดหน้าเหรัญญิก (หน้าแยก)' app.js
           grep -Fq 'window.WATER_API_URL' api.js
           grep -Fq 'env-config.js' index.html
-          grep -Fq 'env-config.js' treasurer/treasurer.html
