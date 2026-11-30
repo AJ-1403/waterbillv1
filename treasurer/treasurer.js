@@ -1,9 +1,10 @@
 /* =========================================================================
-   TREASURER.JS — Dedicated Treasurer & Financial Audit Logic (V6)
+   TREASURER.JS — Dedicated Treasurer & Financial Audit Logic (V5)
 ========================================================================= */
 let activeTrTab = 'overview';
 let trCharts = [];
 
+function setTreasurerButtonBusy() { return function restoreButton() {}; }
 function destroyTrCharts() {
   trCharts.forEach((c) => c.destroy());
   trCharts = [];
@@ -21,50 +22,6 @@ function toggleTrSidebar(show) {
   }
 }
 
-document.getElementById('treasurer-gate-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const uname = document.getElementById('tg-user').value.trim();
-  const pwd = document.getElementById('tg-pass').value.trim();
-  const inputHash = await sha256Hash(pwd);
-
-  const foundUser = appState.users.find(
-    (u) => u.username === uname && u.passwordHash === inputHash && ['treasurer', 'admin'].includes(u.role)
-  );
-
-  if (!foundUser) {
-    await recordAuditLog('เข้าสู่หน้าเหรัญญิกไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('เฉพาะเหรัญญิกหรือผู้ดูแลระบบเท่านั้นที่เข้าถึงหน้านี้ได้', 'error');
-    return;
-  }
-
-  const sessionObj = {
-    id: foundUser.id,
-    username: foundUser.username,
-    fullName: foundUser.fullName,
-    role: foundUser.role,
-    position: foundUser.position
-  };
-  await saveEncryptedSession(sessionObj);
-  await recordAuditLog('เข้าสู่หน้าเหรัญญิกแยก', `${foundUser.fullName} (${getRoleLabel(foundUser.role)})`);
-  enterTreasurerPortal();
-});
-
-function enterTreasurerPortal() {
-  document.getElementById('treasurer-login-gate').classList.add('hidden');
-  document.getElementById('treasurer-shell').classList.remove('hidden');
-  document.getElementById('tr-user-name').innerText = currentUser.fullName;
-  document.getElementById('tr-user-role').innerText = getRoleLabel(currentUser.role);
-  document.getElementById('tr-village-label').innerText = appState.village.name;
-  updatePendingSlipsBadge();
-  switchTrTab('overview');
-}
-
-async function treasurerLogout() {
-  await recordAuditLog('ออกจากระบบจากหน้าเหรัญญิก', currentUser?.fullName || '');
-  await saveEncryptedSession(null);
-  window.location.href = '../index.html';
-}
-
 function updatePendingSlipsBadge() {
   const count = appState.bills.filter((b) => b.status === 'รอตรวจสอบ').length;
   const badge = document.getElementById('badge-pending-slips');
@@ -72,33 +29,9 @@ function updatePendingSlipsBadge() {
 }
 
 function switchTrTab(tabId) {
-  activeTrTab = tabId;
-  toggleTrSidebar(false);
-  destroyTrCharts();
-  updatePendingSlipsBadge();
-
-  document.querySelectorAll('.tr-nav-btn').forEach((btn) => {
-    const isMatch = btn.getAttribute('data-tr-tab') === tabId;
-    btn.className = isMatch
-      ? 'tr-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-semibold bg-emerald-600 text-white shadow'
-      : 'tr-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-emerald-200 hover:bg-emerald-900';
-  });
-
-  const titles = {
-    overview: 'สรุปฐานะการเงินกองทุนประปา (เหรัญญิก)',
-    payers: 'ตรวจสอบคนจ่ายเงิน (อนุมัติสลิปโอนเงิน)',
-    collectors: 'ตรวจสอบคนรับเงิน (กระทบยอดนำส่งเงินสด)',
-    reconcile: 'กระทบยอดเงินสดในมือ & ยอดบัญชีธนาคาร',
-    ledger: 'สมุดบัญชีรายรับ-รายจ่ายอื่น ๆ'
-  };
-  document.getElementById('tr-page-title').innerText = titles[tabId] || titles.overview;
-
-  const container = document.getElementById('tr-workspace');
-  if (tabId === 'overview') renderTrOverview(container);
-  else if (tabId === 'payers') renderTrPayers(container);
-  else if (tabId === 'collectors') renderTrCollectors(container);
-  else if (tabId === 'reconcile') renderTrReconcile(container);
-  else if (tabId === 'ledger') renderTrLedger(container);
+  const routes = { overview: 'fin-overview', payers: 'fin-payers', collectors: 'fin-collectors', reconcile: 'fin-reconcile', ledger: 'fin-ledger' };
+  const routeId = routes[tabId] || routes.overview;
+  if (typeof navigateTo === 'function') navigateTo(routeId);
 }
 
 function computeFinancialMetrics() {
@@ -118,7 +51,7 @@ function renderTrOverview(container) {
   container.innerHTML = `
     <div class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-700 text-white p-6 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
       <div>
-        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">พอร์ทัลเหรัญญิกเฉพาะทาง (V6)</span>
+        <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">ภาพรวมการเงิน</span>
         <h2 class="text-2xl font-bold mt-2">ยอดเงินกองทุนประปาคงเหลือสุทธิ: ${formatMoney(m.netFundBalance)} บาท</h2>
         <p class="text-xs text-emerald-100 mt-1">บัญชีรับชำระ: ${appState.bank.bankName} เลขที่ <b>${appState.bank.accountNo}</b></p>
       </div>
@@ -228,10 +161,10 @@ function renderTrPayers(container) {
                       </div>
                     </div>
                     <div class="flex gap-2 pt-2 border-t">
-                      <button onclick="approveTrBill('${b.billId}', true)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold">
+                      <button onclick="approveTrBill('${b.billId}', true, this)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold">
                         <i class="fa-solid fa-check"></i> อนุมัติรับยอดเงิน
                       </button>
-                      <button onclick="approveTrBill('${b.billId}', false)" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-semibold">
+                      <button onclick="approveTrBill('${b.billId}', false, this)" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-semibold">
                         ปฏิเสธสลิป
                       </button>
                     </div>
@@ -273,23 +206,28 @@ function renderTrPayers(container) {
   `;
 }
 
-async function approveTrBill(billId, isApproved) {
+async function approveTrBill(billId, isApproved, button) {
   const b = appState.bills.find((x) => x.billId === billId);
   if (!b) return;
+  const restoreButton = setTreasurerButtonBusy(button, isApproved ? 'กำลังอนุมัติ…' : 'กำลังบันทึก…');
+  try {
   if (isApproved) {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: b.paymentMethod || 'โอนเงิน' });
     b.status = 'ชำระแล้ว';
     b.verifiedBy = currentUser.fullName;
-    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(b.billId, 'ชำระแล้ว', b.paymentMethod);
     await recordAuditLog('เหรัญญิกอนุมัติสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${b.billId} สำเร็จ`, 'success');
   } else {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: b.paymentMethod || 'โอนเงิน' });
     b.status = 'รอชำระเงิน';
     b.verifiedBy = '';
-    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(b.billId, 'รอชำระเงิน', b.paymentMethod);
     await recordAuditLog('เหรัญญิกปฏิเสธสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo}`);
     showToast(`ปฏิเสธสลิป ${b.billId} เรียบร้อยแล้ว`, 'info');
   }
   switchTrTab('payers');
+  } catch (error) {
+    showToast(error.message || 'ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+  } finally { restoreButton(); }
 }
 
 function renderTrCollectors(container) {
@@ -386,10 +324,16 @@ function openTrRemitModal() {
 
   document.getElementById('tr-remit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกรับยอด…');
+    try {
     const collectorName = document.getElementById('tr-rem-col').value;
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
     const note = document.getElementById('tr-rem-note').value.trim();
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    }});
     appState.remittances.unshift({
       id: 'REM-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -403,6 +347,9 @@ function openTrRemitModal() {
     closeModal();
     showToast('บันทึกรับยอดเงินเรียบร้อยแล้ว', 'success');
     switchTrTab('collectors');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
@@ -458,11 +405,18 @@ function renderTrReconcile(container) {
 
   document.getElementById('reconcile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกผล…');
+    try {
     const countedCash = parseFloat(document.getElementById('rec-cash').value);
     const bankBalance = parseFloat(document.getElementById('rec-bank').value);
     const note = document.getElementById('rec-note').value.trim();
     const diff = +((countedCash + bankBalance) - m.netFundBalance).toFixed(2);
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
+      reconciliation_id: 'REC-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      system_balance: String(m.netFundBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
+      diff: String(diff), note, auditor: currentUser.fullName
+    }});
     appState.reconciliations.unshift({
       id: 'REC-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -476,6 +430,9 @@ function renderTrReconcile(container) {
     await recordAuditLog('บันทึกกระทบยอดเงินสดและธนาคาร', `ผลต่าง ${formatMoney(diff)} บาท`);
     showToast('บันทึกผลการกระทบยอดเรียบร้อยแล้ว', 'success');
     switchTrTab('reconcile');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
@@ -531,10 +488,16 @@ function renderTrLedger(container) {
 
   document.getElementById('tr-ledger-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกรายการ…');
+    try {
     const type = document.getElementById('trl-type').value;
     const category = document.getElementById('trl-cat').value.trim();
     const amount = parseFloat(document.getElementById('trl-amt').value);
     const note = document.getElementById('trl-note').value.trim();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
+      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    }});
     appState.otherTransactions.unshift({
       id: 'TRX-' + Date.now(),
       date: new Date().toLocaleDateString('th-TH'),
@@ -547,6 +510,9 @@ function renderTrLedger(container) {
     await recordAuditLog(`เหรัญญิกบันทึก${type}`, `${category} จำนวน ${formatMoney(amount)} บาท`);
     showToast('บันทึกรายการเรียบร้อยแล้ว', 'success');
     switchTrTab('ledger');
+    } catch (error) {
+      showToast(error.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    } finally { restoreButton(); }
   });
 }
 
@@ -565,13 +531,3 @@ function exportFinancialCsv() {
   showToast('ดาวน์โหลดรายงาน CSV เรียบร้อยแล้ว', 'success');
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
-  loadSavedTheme();
-  await initializeSystemData();
-  const savedSession = await loadEncryptedSession();
-  if (savedSession && ['treasurer', 'admin'].includes(savedSession.role)) {
-    enterTreasurerPortal();
-  } else {
-    document.getElementById('treasurer-login-gate').classList.remove('hidden');
-  }
-});

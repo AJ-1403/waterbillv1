@@ -1,5 +1,5 @@
 /* =========================================================================
-   APP.JS — Main Village Water Billing & Admin Portal Logic (V6)
+   APP.JS — Main Village Water Billing & Admin Portal Logic (V5)
 ========================================================================= */
 let activeRoute = 'dashboard';
 let openMenuGroups = { billing: true, finance: true, master: false, settings: false };
@@ -7,6 +7,16 @@ let sessionTimeoutSeconds = 900;
 let remainingSeconds = 900;
 let sessionTimerInterval = null;
 let activeCharts = [];
+let renderedRoute = null;      // route ที่แสดงอยู่ตอนนี้ (กันการ render ซ้ำเมื่อกดเมนูเดิม)
+let dataStatus = 'idle';       // idle | loading | ready | error
+let dataError = '';
+let lastDataAt = 0;
+let dataLoadPromise = null;
+let loginInFlight = false;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
 const MENU_STRUCTURE = [
   {
@@ -21,11 +31,11 @@ const MENU_STRUCTURE = [
     label: 'ออกบิล',
     icon: 'fa-solid fa-file-invoice-dollar',
     type: 'group',
-    roles: ['admin', 'staff', 'member'],
+    roles: ['admin', 'treasurer', 'staff', 'member'],
     children: [
       { id: 'billing-create', label: 'จดมิเตอร์และออกบิล', roles: ['admin', 'staff'] },
-      { id: 'billing-history', label: 'ประวัติการออกบิล', roles: ['admin', 'staff', 'member'] },
-      { id: 'billing-unpaid', label: 'ใบแจ้งหนี้ค้างชำระ', roles: ['admin', 'staff', 'member'] }
+      { id: 'billing-history', label: 'ประวัติการออกบิล', roles: ['admin', 'treasurer', 'staff', 'member'] },
+      { id: 'billing-unpaid', label: 'ใบแจ้งหนี้ค้างชำระ', roles: ['admin', 'treasurer', 'staff', 'member'] }
     ]
   },
   {
@@ -35,9 +45,10 @@ const MENU_STRUCTURE = [
     type: 'group',
     roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer/treasurer.html' },
-      { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน', roles: ['admin', 'treasurer', 'staff'] },
+      { id: 'fin-overview', label: 'ภาพรวมการเงินเหรัญญิก', roles: ['admin', 'treasurer'] },
+      { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน / อนุมัติสลิป', roles: ['admin', 'treasurer', 'staff'] },
       { id: 'fin-collectors', label: 'ตรวจสอบคนรับเงิน', roles: ['admin', 'treasurer'] },
+      { id: 'fin-reconcile', label: 'บันทึกกระทบยอด', roles: ['admin', 'treasurer'] },
       { id: 'fin-ledger', label: 'บันทึกรายรับ-รายจ่ายอื่น ๆ', roles: ['admin', 'treasurer'] }
     ]
   },
@@ -79,7 +90,7 @@ function renderSidebarMenu() {
     if (item.type === 'single') {
       const isActive = activeRoute === item.id;
       html += `
-        <button onclick="navigateTo('${item.id}')"
+        <button onclick="navigateTo('${item.id}')" ${isActive ? 'aria-current="page"' : ''}
           class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition ${
             isActive ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }">
@@ -108,21 +119,9 @@ function renderSidebarMenu() {
           <div id="sub-${item.id}" class="submenu-wrapper ${isOpen ? 'open' : ''} pl-4 pr-1 mt-1 space-y-1">
             ${visibleChildren
               .map((sub) => {
-                if (sub.external) {
-                  return `
-                    <a href="${sub.external}"
-                      class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition text-emerald-300 hover:text-white hover:bg-emerald-800/60 font-semibold">
-                      <span class="flex items-center gap-2.5 truncate">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                        <span class="truncate">${sub.label}</span>
-                      </span>
-                      <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                    </a>
-                  `;
-                }
                 const subActive = activeRoute === sub.id;
                 return `
-                  <button onclick="navigateTo('${sub.id}')"
+                  <button onclick="navigateTo('${sub.id}')" ${subActive ? 'aria-current="page"' : ''}
                     class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition text-left ${
                       subActive
                         ? 'bg-theme-primary text-white font-semibold shadow-xs'
@@ -140,7 +139,9 @@ function renderSidebarMenu() {
     }
   });
 
+  const keepScroll = nav.scrollTop;
   nav.innerHTML = html;
+  nav.scrollTop = keepScroll;   // เมนูไม่เด้งกลับขึ้นบนสุดทุกครั้งที่กด
 }
 
 function toggleMenuGroup(groupId) {
@@ -161,33 +162,43 @@ function toggleMobileSidebar(show) {
     sidebar.classList.add('-translate-x-full');
     backdrop.classList.add('hidden');
   }
+  document.body.classList.toggle('no-scroll', !!show && window.matchMedia('(max-width: 1023px)').matches);
 }
 
-function navigateTo(routeId) {
-  activeRoute = routeId;
+function navigateTo(routeId, force = false) {
+  const route = MENU_STRUCTURE.find(item => item.id === routeId || item.children?.some(child => child.id === routeId));
+  const routeItem = route?.id === routeId ? route : route?.children?.find(child => child.id === routeId);
+  if (!routeItem || !routeItem.roles.includes(currentUser?.role)) {
+    showToast('บัญชีนี้ไม่มีสิทธิ์เข้าถึงเมนูดังกล่าว', 'error');
+    return;
+  }
   toggleMobileSidebar(false);
+  resetSessionTimer();
+  // กดเมนูหน้าเดิมซ้ำ: ไม่ต้องวาดหน้าใหม่ (ไม่กะพริบ ไม่ล้างฟอร์มที่กรอกอยู่) แค่เลื่อนขึ้นบน
+  if (!force && routeId === renderedRoute) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  activeRoute = routeId;
   updateTopHeader(routeId);
   renderSidebarMenu();
   renderWorkspaceView(routeId);
-  resetSessionTimer();
+  window.scrollTo(0, 0);
+  refreshIfStale(60000);
 }
 
 function updateTopHeader(routeId) {
   const titleEl = document.getElementById('top-page-title');
-  const breadEl = document.getElementById('top-breadcrumb');
-  let groupLabel = 'หน้าหลัก';
   let pageLabel = 'แดชบอร์ด (ภาพรวมระบบ)';
 
   for (const item of MENU_STRUCTURE) {
     if (item.id === routeId) {
-      groupLabel = 'หน้าหลัก';
       pageLabel = item.label;
       break;
     }
     if (item.children) {
       const found = item.children.find((c) => c.id === routeId);
       if (found) {
-        groupLabel = item.label;
         pageLabel = found.label;
         openMenuGroups[item.id] = true;
         break;
@@ -195,96 +206,195 @@ function updateTopHeader(routeId) {
     }
   }
 
-  titleEl.innerText = pageLabel;
-  breadEl.innerHTML = `
-    <span>ระบบประปาหมู่บ้าน</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span>${groupLabel}</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span class="text-theme-primary font-semibold">${pageLabel}</span>
-  `;
+  if (titleEl) titleEl.innerText = pageLabel;
+  document.title = pageLabel + ' · ประปาหมู่บ้าน';
 }
 
-function selectLoginPreset(username, password) {
-  document.getElementById('login-username').value = username;
-  document.getElementById('login-password').value = password;
+/* =========================================================================
+   LOGIN — แสดงสถานะที่ปุ่ม + ข้อความ error ใต้ฟอร์ม (ไม่มี overlay ไม่มี alert)
+========================================================================= */
+function hideBootSplash() {
+  const splash = document.getElementById('boot-splash');
+  if (splash) splash.hidden = true;
+}
+
+function showLoginScreen() {
+  hideBootSplash();
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+  setLoginBusy(false);
+  if (window.matchMedia('(pointer: fine)').matches) document.getElementById('login-username').focus();
+}
+
+function setLoginBusy(busy) {
+  const btn = document.getElementById('login-submit');
+  const label = document.getElementById('login-submit-label');
+  const icon = document.getElementById('login-submit-icon');
+  btn.disabled = busy;
+  if (busy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+  label.textContent = busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ';
+  icon.className = busy ? 'loading-spinner' : 'fa-solid fa-right-to-bracket';
+  ['login-username', 'login-password'].forEach((id) => { document.getElementById(id).readOnly = busy; });
+}
+
+function showLoginError(message) {
+  const box = document.getElementById('login-error');
+  box.querySelector('span').textContent = message;
+  box.hidden = false;
+}
+function clearLoginError() {
+  document.getElementById('login-error').hidden = true;
 }
 
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const uname = document.getElementById('login-username').value.trim();
-  const pwd = document.getElementById('login-password').value.trim();
-  const inputHash = await sha256Hash(pwd);
+  if (loginInFlight) return;
+  const userInput = document.getElementById('login-username');
+  const passInput = document.getElementById('login-password');
+  const uname = userInput.value.trim();
+  const pwd = passInput.value;
+  clearLoginError();
+  if (!uname) { showLoginError('กรุณากรอกชื่อผู้ใช้งานหรือบ้านเลขที่'); userInput.focus(); return; }
+  if (!pwd) { showLoginError('กรุณากรอกรหัสผ่าน / PIN'); passInput.focus(); return; }
 
-  let foundUser = appState.users.find((u) => u.username === uname && u.passwordHash === inputHash);
-  let loggedInUser = null;
-
-  if (foundUser) {
-    if (!foundUser.active) {
-      showToast('บัญชีผู้ใช้งานนี้ถูกระงับสิทธิ์ชั่วคราว', 'error');
-      return;
-    }
-    loggedInUser = {
-      id: foundUser.id,
-      username: foundUser.username,
-      fullName: foundUser.fullName,
-      role: foundUser.role,
-      position: foundUser.position
-    };
-  } else {
-    const foundMember = appState.members.find((m) => (m.username === uname || m.houseNo === uname) && m.passwordHash === inputHash);
-    if (foundMember) {
-      loggedInUser = {
-        id: foundMember.id,
-        username: foundMember.username,
-        houseNo: foundMember.houseNo,
-        fullName: foundMember.fullName,
-        role: 'member',
-        position: `สมาชิกบ้านเลขที่ ${foundMember.houseNo}`
-      };
-    }
-  }
-
-  if (!loggedInUser) {
-    await recordAuditLog('พยายามเข้าสู่ระบบไม่สำเร็จ', `ชื่อผู้ใช้: ${uname}`, 'ล้มเหลว');
-    showToast('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', 'error');
+  loginInFlight = true;
+  setLoginBusy(true);
+  let rawUser;
+  try {
+    rawUser = await waterLogin(uname, pwd);
+  } catch (error) {
+    loginInFlight = false;
+    setLoginBusy(false);
+    showLoginError(error.message || 'เข้าสู่ระบบไม่สำเร็จ');
+    passInput.focus();
+    passInput.select();
     return;
   }
 
-  await saveEncryptedSession(loggedInUser);
-  await recordAuditLog('เข้าสู่ระบบสำเร็จ', `เข้าใช้งานด้วยสิทธิ์ ${getRoleLabel(loggedInUser.role)}`, 'สำเร็จ');
-
-  // If treasurer logs in directly, redirect seamlessly to dedicated treasurer.html
-  if (loggedInUser.role === 'treasurer') {
-    window.location.href = 'treasurer/treasurer.html';
+  const user = {
+    id: String(rawUser.user_id || ''), userId: String(rawUser.user_id || ''),
+    username: String(rawUser.username || rawUser.house_no || ''),
+    houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
+    role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
+  };
+  if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
+    waterLogout();
+    loginInFlight = false;
+    setLoginBusy(false);
+    showLoginError('บัญชีนี้ยังไม่ได้กำหนด Role ที่รองรับ กรุณาติดต่อผู้ดูแลระบบ');
     return;
   }
 
+  // เข้าหน้าหลักทันที (แสดงโครงหน้า/skeleton) แล้วโหลดข้อมูลต่อเบื้องหลัง — ไม่ให้ผู้ใช้จ้องหน้า login รอ
+  currentUser = user;
+  saveEncryptedSession(user).catch(() => {});
+  passInput.value = '';
+  appState = null;
+  dataStatus = 'loading';
+  loginInFlight = false;
   enterApplication();
+  loadAppData();
 });
 
+function defaultRouteFor(role) {
+  if (role === 'staff') return 'billing-create';
+  if (role === 'treasurer') return 'fin-overview';
+  return 'dashboard';
+}
+
 function enterApplication() {
+  hideBootSplash();
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
+  setLoginBusy(false);
 
-  document.getElementById('sidebar-village-name').innerText = appState.village.name;
+  document.getElementById('sidebar-village-name').innerText = appState?.village?.name || 'ประปาหมู่บ้าน';
   document.getElementById('sidebar-user-name').innerText = currentUser.fullName;
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
 
-  const btnBill = document.getElementById('quick-btn-billing');
-  const btnTreas = document.getElementById('quick-btn-treasurer');
-  const sideTreas = document.getElementById('sidebar-treasurer-link');
-  btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
-  btnTreas.classList.toggle('hidden', !['admin', 'treasurer'].includes(currentUser.role));
-  sideTreas.classList.toggle('hidden', !['admin', 'treasurer'].includes(currentUser.role));
-
-  sessionTimeoutSeconds = (appState.security?.timeoutMinutes || 15) * 60;
   startSessionTimer();
-
-  if (currentUser.role === 'staff') navigateTo('billing-create');
-  else navigateTo('dashboard');
+  navigateTo(defaultRouteFor(currentUser.role), true);
 }
+
+/* =========================================================================
+   DATA LOADING — แสดง skeleton ครั้งแรก, หลังจากนั้น refresh เงียบ ๆ เบื้องหลัง
+========================================================================= */
+function setRefreshing(on) {
+  const btn = document.getElementById('refresh-btn');
+  const icon = document.getElementById('refresh-icon');
+  if (icon) icon.classList.toggle('is-spinning', on);
+  if (btn) { if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); }
+}
+
+function applyDataToShell() {
+  const village = document.getElementById('sidebar-village-name');
+  if (village) village.innerText = appState.village.name || 'ประปาหมู่บ้าน';
+  const stamp = document.getElementById('last-updated');
+  if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+}
+
+function canAutoRerender() {
+  const modal = document.getElementById('global-modal');
+  if (modal && !modal.classList.contains('hidden')) return false;
+  const formRoutes = ['billing-create', 'master-rates', 'set-village', 'set-theme', 'set-security'];
+  if (formRoutes.includes(activeRoute)) return false;
+  const el = document.activeElement;
+  const work = document.getElementById('workspace-content');
+  if (el && work && work.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+  return true;
+}
+
+function loadAppData({ manual = false } = {}) {
+  if (dataLoadPromise) return dataLoadPromise;
+  const background = !!appState;
+  const startedAt = Date.now();
+  if (!background) { dataStatus = 'loading'; dataError = ''; renderWorkspaceView(activeRoute); }
+  setRefreshing(true);
+  dataLoadPromise = waterLoadData({ silent: background, toast: false })
+    .then((raw) => {
+      if (!currentUser) return;                                   // ออกจากระบบระหว่างโหลด
+      if (background && waterWriteActivitySince(startedAt)) return; // มีการบันทึกระหว่างโหลด ผลนี้อาจเก่ากว่า → ทิ้ง
+      const fresh = waterMapData(raw);
+      const changed = !appState || JSON.stringify(fresh) !== JSON.stringify(appState);
+      appState = fresh;
+      dataStatus = 'ready';
+      lastDataAt = Date.now();
+      applyDataToShell();
+      if (changed && (!background || canAutoRerender())) {
+        const y = window.scrollY;
+        renderWorkspaceView(activeRoute);
+        if (background) window.scrollTo(0, y);
+      }
+      if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+    })
+    .catch((error) => {
+      if (!currentUser) return;
+      if (background) {
+        if (manual) showToast(error.message || 'อัปเดตข้อมูลไม่สำเร็จ', 'error');
+      } else {
+        dataStatus = 'error';
+        dataError = error.message || 'ไม่สามารถโหลดข้อมูลได้';
+        renderWorkspaceView(activeRoute);
+      }
+    })
+    .finally(() => { dataLoadPromise = null; setRefreshing(false); });
+  return dataLoadPromise;
+}
+
+function refreshDataNow() {
+  if (!currentUser || !appState) { loadAppData(); return; }
+  loadAppData({ manual: true });
+}
+
+function refreshIfStale(maxAgeMs) {
+  if (!currentUser || !appState || dataLoadPromise) return;
+  if (Date.now() - lastDataAt > maxAgeMs) loadAppData();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshIfStale(120000);
+});
 
 function startSessionTimer() {
   remainingSeconds = sessionTimeoutSeconds;
@@ -312,21 +422,46 @@ function resetSessionTimer() {
   }, { passive: true });
 });
 
-async function lockSessionNow(isAuto = false) {
-  if (currentUser) {
-    await recordAuditLog(isAuto ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย', 'สำเร็จ');
-  }
-  await saveEncryptedSession(null);
+/* ออกจากระบบ/ล็อกหน้าจอ: สลับกลับหน้า login ทันที แล้วค่อยแจ้งเซิร์ฟเวอร์เบื้องหลัง
+   reason: false = ผู้ใช้กดเอง, true = หมดเวลาอัตโนมัติ, 'expired' = เซิร์ฟเวอร์แจ้ง session หมดอายุ */
+function lockSessionNow(reason = false) {
+  if (!currentUser) return;
+  const wasUser = currentUser;
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
-  document.getElementById('app-shell').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
+  currentUser = null;
+  appState = null;
+  dataStatus = 'idle';
+  lastDataAt = 0;
+  renderedRoute = null;
+  activeRoute = 'dashboard';
+  saveEncryptedSession(null);
+  toggleMobileSidebar(false);
+  closeModal();
+  destroyActiveCharts();
+  document.getElementById('workspace-content').innerHTML = '';   // ไม่ทิ้งข้อมูลค้างบนจอเครื่องที่ใช้ร่วมกัน
   document.getElementById('login-password').value = '';
-  showToast(isAuto ? 'หมดเวลาเชื่อมต่ออัตโนมัติ กรุณาเข้าสู่ระบบใหม่' : 'ล็อกหน้าจอเรียบร้อยแล้ว', 'info');
+  clearLoginError();
+  showLoginScreen();
+  if (reason === 'expired') {
+    waterEndSession();
+    showLoginError('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+  } else {
+    waterEndSession(reason === true ? 'ล็อกหน้าจออัตโนมัติ' : 'ล็อกหน้าจอโดยผู้ใช้', 'ปิดเซสชันเพื่อความปลอดภัย (' + wasUser.fullName + ')');
+    showToast(reason === true ? 'หมดเวลาเชื่อมต่ออัตโนมัติ กรุณาเข้าสู่ระบบใหม่' : 'ออกจากระบบเรียบร้อยแล้ว', 'info');
+  }
 }
+window.onWaterSessionExpired = () => lockSessionNow('expired');
 
 function logoutUser() {
   lockSessionNow(false);
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const modal = document.getElementById('global-modal');
+  if (modal && !modal.classList.contains('hidden')) closeModal();
+  else toggleMobileSidebar(false);
+});
 
 function destroyActiveCharts() {
   activeCharts.forEach((c) => c.destroy());
@@ -340,18 +475,55 @@ function getVisibleBills() {
   return appState.bills;
 }
 
+function renderWorkspaceSkeleton(container) {
+  const card = '<div class="sk-card"><div class="skeleton sk-line" style="width:45%"></div><div class="skeleton sk-line-lg" style="width:70%"></div></div>';
+  const rows = Array.from({ length: 6 }, () => '<div class="skeleton sk-row"></div>').join('');
+  container.setAttribute('aria-busy', 'true');
+  container.innerHTML = `
+    <div role="status" aria-live="polite">
+      <span class="sr-only">กำลังโหลดข้อมูล…</span>
+      <div class="sk-grid">${card}${card}${card}${card}</div>
+      <div class="sk-card" style="margin-top:1rem"><div class="skeleton sk-line" style="width:30%;margin-bottom:1rem"></div>${rows}</div>
+    </div>`;
+}
+
+function renderWorkspaceError(container, message) {
+  container.removeAttribute('aria-busy');
+  container.innerHTML = `
+    <div class="sk-card state-card" role="alert">
+      <div class="state-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h2 class="state-title">โหลดข้อมูลไม่สำเร็จ</h2>
+      <p class="state-text">${escapeHtml(message)}</p>
+      <button type="button" onclick="loadAppData()" class="bg-theme-primary hover:bg-theme-primary-hover text-white px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+        <i class="fa-solid fa-rotate"></i><span>ลองใหม่</span>
+      </button>
+    </div>`;
+}
+
 function renderWorkspaceView(routeId) {
   destroyActiveCharts();
   const container = document.getElementById('workspace-content');
+  renderedRoute = routeId;
+  if (!appState) {
+    if (dataStatus === 'error') renderWorkspaceError(container, dataError);
+    else renderWorkspaceSkeleton(container);
+    return;
+  }
+  container.removeAttribute('aria-busy');
+  container.classList.remove('view-enter');
+  void container.offsetWidth;
+  container.classList.add('view-enter');
 
   switch (routeId) {
     case 'dashboard': renderDashboardView(container); break;
     case 'billing-create': renderBillingCreateView(container); break;
     case 'billing-history': renderBillingListView(container, false); break;
     case 'billing-unpaid': renderBillingListView(container, true); break;
-    case 'fin-payers': renderPayerVerificationView(container); break;
-    case 'fin-collectors': renderCollectorAuditView(container); break;
-    case 'fin-ledger': renderOtherLedgerView(container); break;
+    case 'fin-overview': destroyTrCharts(); renderTrOverview(container); break;
+    case 'fin-payers': destroyTrCharts(); renderTrPayers(container); break;
+    case 'fin-collectors': destroyTrCharts(); renderTrCollectors(container); break;
+    case 'fin-reconcile': destroyTrCharts(); renderTrReconcile(container); break;
+    case 'fin-ledger': destroyTrCharts(); renderTrLedger(container); break;
     case 'master-members': renderMembersMasterView(container); break;
     case 'master-rates': renderRatesMasterView(container); break;
     case 'master-users': renderUsersMasterView(container); break;
@@ -536,7 +708,7 @@ function renderBillingCreateView(container) {
             </div>
             <div>
               <label class="block text-[11px] font-bold text-theme-primary mb-1">มิเตอร์ครั้งนี้ *</label>
-              <input type="number" id="bill-curr" oninput="recalcNewBill()" required class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" />
+              <input type="number" id="bill-curr" oninput="recalcNewBill()" required class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" /><input id="meter-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="readMeterFromCamera(this)"><label for="meter-camera-input" class="mt-2 block w-full cursor-pointer text-center border border-blue-200 bg-blue-50 text-blue-700 rounded-lg px-3 py-2 text-xs font-semibold"><i class="fa-solid fa-camera mr-1"></i> ถ่ายภาพมิเตอร์เพื่ออ่านเลขอัตโนมัติ</label>
             </div>
             <div>
               <label class="block text-[11px] font-medium text-slate-500 mb-1">หน่วยที่ใช้</label>
@@ -618,7 +790,7 @@ function renderBillingCreateView(container) {
     const calc = recalcNewBill();
     const billingMonth = `${document.getElementById('bill-month').value}/${document.getElementById('bill-year').value}`;
     const newBill = {
-      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${String(appState.bills.length + 1).padStart(3, '0')}`,
+      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${Date.now()}`,
       billingMonth,
       houseNo: member.houseNo,
       memberName: member.fullName,
@@ -638,6 +810,14 @@ function renderBillingCreateView(container) {
       slipRef: ''
     };
 
+    await waterApiRequest('saveBill', { data: {
+      bill_id: newBill.billId, billing_month: newBill.billingMonth, house_no: newBill.houseNo,
+      user_id: member.userId || member.id, full_name: member.fullName, prev_meter: prev,
+      curr_meter: curr, units: calc.units, water_cost: calc.waterCost,
+      service_fee: Number(appState.rates.serviceFee || 0), meter_fee: Number(appState.rates.meterFee || 0),
+      vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
+      slip_url: '', paid_date: '', created_by: currentUser.fullName
+    }});
     member.lastMeter = curr;
     appState.bills.unshift(newBill);
     await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
@@ -654,6 +834,22 @@ function onSelectMemberForBill() {
   recalcNewBill();
 }
 
+async function readMeterFromCamera(input){
+ const file=input.files&&input.files[0];if(!file)return;
+ if(!window.Tesseract||typeof window.Tesseract.recognize!=='function'){showToast('ยังโหลดระบบอ่านตัวเลขจากภาพไม่สำเร็จ กรุณากรอกเลขมิเตอร์ด้วยตนเอง','error');input.value='';return;}
+ const camLabel=document.querySelector('label[for="meter-camera-input"]');
+ const camHtml=camLabel?camLabel.innerHTML:'';
+ if(camLabel){camLabel.innerHTML='<span class="loading-spinner" aria-hidden="true"></span> กำลังอ่านเลขมิเตอร์จากภาพ…';camLabel.style.pointerEvents='none';camLabel.setAttribute('aria-busy','true');}
+ waterProgressStart();
+ try{
+  const result=await window.Tesseract.recognize(file,'eng',{logger:function(){}});
+  const digits=(result.data.text.match(/\d[\d,]*/g)||[]).map(v=>v.replace(/,/g,'')).filter(v=>/^\d+$/.test(v));
+  if(!digits.length)throw new Error('ไม่พบตัวเลขในภาพ กรุณาถ่ายใหม่หรือกรอกเอง');
+  const value=digits.sort((a,b)=>b.length-a.length)[0];document.getElementById('bill-curr').value=value;recalcNewBill();
+  showToast('อ่านเลขจากภาพได้ '+value+' กรุณาตรวจสอบกับหน้าปัดก่อนออกบิล','success');
+ }catch(error){showToast(error.message||'อ่านเลขมิเตอร์จากภาพไม่สำเร็จ','error');}
+ finally{waterProgressDone();input.value='';if(camLabel){camLabel.innerHTML=camHtml;camLabel.style.pointerEvents='';camLabel.removeAttribute('aria-busy');}}
+}
 function recalcNewBill() {
   const prev = Number(document.getElementById('bill-prev').value || 0);
   const curr = Number(document.getElementById('bill-curr').value || 0);
@@ -720,38 +916,35 @@ function filterBillRows(onlyUnpaid) {
 }
 
 function renderBillTableRow(b) {
-  const badge =
-    b.status === 'ชำระแล้ว'
-      ? 'bg-emerald-100 text-emerald-700'
-      : b.status === 'รอตรวจสอบ'
-      ? 'bg-blue-100 text-blue-700'
-      : 'bg-amber-100 text-amber-700';
-
-  return `
-    <tr class="hover:bg-slate-50">
-      <td class="p-3">
-        <div class="font-mono text-xs font-bold text-slate-800">${b.billId}</div>
-        <div class="text-[11px] text-slate-400">รอบ ${b.billingMonth}</div>
-      </td>
-      <td class="p-3 font-bold text-theme-primary">${b.houseNo}</td>
-      <td class="p-3">${b.memberName}</td>
-      <td class="p-3 text-right">${b.units}</td>
-      <td class="p-3 text-right font-bold">${formatMoney(b.totalAmount)} ฿</td>
-      <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${badge}">${b.status}</span></td>
-      <td class="p-3 text-center whitespace-nowrap space-x-1">
-        <button onclick="openReceiptModal('${b.billId}')" class="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">
-          <i class="fa-solid fa-print"></i> ใบเสร็จ
-        </button>
-        ${b.status === 'รอชำระเงิน' ? `
-          <button onclick="openMemberPayModal('${b.billId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">
-            <i class="fa-solid fa-wallet"></i> ชำระเงิน
-          </button>
-        ` : ''}
-      </td>
-    </tr>
-  `;
+ const badge=b.status==='ชำระแล้ว'?'bg-emerald-100 text-emerald-700':b.status==='รอตรวจสอบ'?'bg-blue-100 text-blue-700':'bg-amber-100 text-amber-700';
+ const admin=currentUser.role==='admin';
+ let actions='<button onclick="openReceiptModal(\''+b.billId+'\')" class="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs">ใบเสร็จ</button>';
+ if(b.status==='รอชำระเงิน'&&currentUser.role==='member') actions+='<button onclick="openMemberPayModal(\''+b.billId+'\')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">ชำระเงิน</button>';
+ if(admin) actions+='<button onclick="openEditBillModal(\''+b.billId+'\')" class="bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs">แก้ไข</button><button onclick="deleteBillRecord(\''+b.billId+'\')" class="bg-red-50 text-red-700 px-2.5 py-1.5 rounded-lg text-xs">ลบ</button>';
+ return '<tr class="hover:bg-slate-50"><td class="p-3"><div class="font-mono text-xs font-bold">'+b.billId+'</div><div class="text-[11px] text-slate-400">รอบ '+b.billingMonth+'</div></td><td class="p-3 font-bold text-theme-primary">'+b.houseNo+'</td><td class="p-3">'+b.memberName+'</td><td class="p-3 text-right">'+b.units+'</td><td class="p-3 text-right font-bold">'+formatMoney(b.totalAmount)+' ฿</td><td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold '+badge+'">'+b.status+'</span></td><td class="p-3 text-center whitespace-nowrap space-x-1">'+actions+'</td></tr>';
 }
-
+function openEditBillModal(billId){
+ if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบิลได้','error');
+ const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
+ openModal('<div class="p-5 sm:p-6 space-y-4"><h3 class="font-bold">แก้ไขใบแจ้งหนี้ '+b.billId+'</h3><form id="edit-bill-form" class="space-y-3 text-sm"><label class="block">เลขมิเตอร์ครั้งนี้<input id="edit-bill-meter" type="number" min="'+b.prevMeter+'" required value="'+b.currMeter+'" class="w-full border rounded-xl p-2.5"></label><label class="block">สถานะ<select id="edit-bill-status" class="w-full border rounded-xl p-2.5"><option value="รอชำระเงิน">รอชำระเงิน</option><option value="รอตรวจสอบ">รอตรวจสอบ</option><option value="ชำระแล้ว">ชำระแล้ว</option></select></label><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">บันทึกการแก้ไข</button></div></form></div>');
+ document.getElementById('edit-bill-status').value=b.status;
+ document.getElementById('edit-bill-form').addEventListener('submit',async e=>{
+  e.preventDefault();const curr=Number(document.getElementById('edit-bill-meter').value),status=document.getElementById('edit-bill-status').value;
+  if(curr<b.prevMeter)return showToast('เลขมิเตอร์ต้องไม่น้อยกว่าครั้งก่อน','error');
+  const units=curr-b.prevMeter,waterCost=units*Number(appState.rates.pricePerUnit||0),serviceFee=Number(b.serviceFee||0)+Number(b.meterFee||0),vat=(waterCost+serviceFee)*Number(appState.rates.vatPercent||0)/100,total=waterCost+serviceFee+vat;
+  await waterApiRequest('saveBill',{data:{bill_id:b.billId,billing_month:b.billingMonth,house_no:b.houseNo,user_id:b.userId,full_name:b.memberName,prev_meter:b.prevMeter,curr_meter:curr,units,water_cost:waterCost,service_fee:b.serviceFee||0,meter_fee:b.meterFee||0,vat,total_amount:total,status,slip_url:b.slipUrl||'',paid_date:b.paidDate||'',created_by:b.issuedBy||b.createdBy||currentUser.fullName,payment_method:b.paymentMethod||'',verified_by:b.verifiedBy||'',collected_by:b.collectedBy||'',slip_ref:b.slipRef||''}});
+  Object.assign(b,{currMeter:curr,units,waterCost,vat,totalAmount:total,status});
+  const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m&&curr>=m.lastMeter)m.lastMeter=curr;
+  await recordAuditLog('แก้ไขใบแจ้งหนี้',b.billId);closeModal();showToast('แก้ไขใบแจ้งหนี้แล้ว','success');renderWorkspaceView(activeRoute);
+ });
+}
+async function deleteBillRecord(billId){
+ if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบิลได้','error');
+ const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
+ if(!confirm('ยืนยันลบใบแจ้งหนี้ '+billId+'? การลบไม่สามารถย้อนกลับได้'))return;
+ await waterApiRequest('deleteBill',{id:billId});appState.bills=appState.bills.filter(x=>x.billId!==billId);
+ await recordAuditLog('ลบใบแจ้งหนี้',billId);showToast('ลบใบแจ้งหนี้เรียบร้อยแล้ว','success');renderWorkspaceView(activeRoute);
+}
 function renderPayerVerificationView(container) {
   const pendingBills = appState.bills.filter((b) => b.status === 'รอตรวจสอบ');
   const verifiedBills = appState.bills.filter((b) => b.status === 'ชำระแล้ว');
@@ -844,15 +1037,15 @@ async function verifyPayerBill(billId, isApproved) {
   if (!bill) return;
 
   if (isApproved) {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'ชำระแล้ว';
     bill.verifiedBy = currentUser.fullName;
-    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(bill.billId, 'ชำระแล้ว', bill.paymentMethod);
     await recordAuditLog('อนุมัติการชำระเงิน (ตรวจสอบคนจ่ายเงิน)', `บิล ${bill.billId} บ้าน ${bill.houseNo} ยอด ${formatMoney(bill.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${bill.billId} เรียบร้อยแล้ว`, 'success');
   } else {
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: bill.paymentMethod || 'โอนเงิน' });
     bill.status = 'รอชำระเงิน';
     bill.verifiedBy = '';
-    if (typeof syncBillApprovalToCloud === 'function') syncBillApprovalToCloud(bill.billId, 'รอชำระเงิน', bill.paymentMethod);
     await recordAuditLog('ปฏิเสธหลักฐานการชำระเงิน', `บิล ${bill.billId} บ้าน ${bill.houseNo} ส่งกลับสถานะรอชำระเงิน`);
     showToast(`ปฏิเสธรายการ ${bill.billId} และแจ้งเตือนผู้ใช้น้ำแล้ว`, 'info');
   }
@@ -942,6 +1135,10 @@ function openRemittanceModal() {
     const amount = parseFloat(document.getElementById('remit-amount').value);
     const note = document.getElementById('remit-note').value.trim();
     const now = new Date();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    }});
     appState.remittances.unshift({
       id: 'REM-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
@@ -1014,6 +1211,10 @@ function renderOtherLedgerView(container) {
     const category = document.getElementById('trx-cat').value.trim();
     const amount = parseFloat(document.getElementById('trx-amt').value);
     const note = document.getElementById('trx-note').value.trim();
+    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
+      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    }});
     appState.otherTransactions.unshift({
       id: 'TRX-' + Date.now(),
       date: new Date().toLocaleDateString('th-TH'),
@@ -1030,44 +1231,75 @@ function renderOtherLedgerView(container) {
 }
 
 function renderMembersMasterView(container) {
-  const canEdit = ['admin', 'staff'].includes(currentUser.role);
+  const canEdit = currentUser.role === 'admin';
   container.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-bold text-base text-slate-800">ทะเบียนรายชื่อผู้ใช้น้ำ / สมาชิกหมู่บ้าน</h2>
-          <p class="text-xs text-slate-500">รหัสผ่านของสมาชิกถูกเข้ารหัส SHA-256 ป้องกันการเปิดดู</p>
+    <section class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+      <header class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-bold text-base text-slate-800">ทะเบียนรายชื่อผู้ใช้น้ำ</h2>
+        <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <input id="member-search" type="search" oninput="filterMemberRows()" placeholder="ค้นหาบ้านเลขที่ ชื่อ หรือเบอร์โทร" class="border rounded-xl px-3 py-2 text-sm w-full sm:w-72" aria-label="ค้นหารายชื่อผู้ใช้น้ำ">
+          ${canEdit ? '<button onclick="openMemberModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs font-semibold">+ เพิ่มผู้ใช้น้ำ</button>' : ''}
         </div>
-        ${canEdit ? `<button onclick="openAddMemberModal()" class="bg-theme-primary hover:bg-theme-primary-hover text-white px-4 py-2 rounded-xl text-xs font-semibold shadow">+ เพิ่มผู้ใช้น้ำใหม่</button>` : ''}
-      </div>
+      </header>
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 border-b text-slate-600">
-              <th class="p-3">บ้านเลขที่</th>
-              <th class="p-3">ชื่อ-นามสกุลผู้ใช้น้ำ</th>
-              <th class="p-3">เบอร์โทรศัพท์</th>
-              <th class="p-3 text-right">เลขมิเตอร์ล่าสุด</th>
-              <th class="p-3">ความปลอดภัยรหัสผ่าน</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${appState.members.map((m) => `
-              <tr class="hover:bg-slate-50">
-                <td class="p-3 font-bold text-theme-primary">${m.houseNo}</td>
-                <td class="p-3 font-medium">${m.fullName}</td>
-                <td class="p-3 text-slate-600">${m.phone || '-'}</td>
-                <td class="p-3 text-right font-mono font-bold">${m.lastMeter}</td>
-                <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 border"><i class="fa-solid fa-lock text-[10px] mr-1"></i>SHA-256 Encrypted</span></td>
-              </tr>
-            `).join('')}
-          </tbody>
+          <thead><tr class="bg-slate-50 border-b text-slate-600">
+            <th class="p-3">บ้านเลขที่</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">เบอร์โทรศัพท์</th>
+            <th class="p-3">เลขมิเตอร์เริ่มต้น</th><th class="p-3 text-right">เลขมิเตอร์ล่าสุด</th>
+            <th class="p-3">รีเซ็ตรหัสผ่าน</th>${canEdit ? '<th class="p-3">จัดการ</th>' : ''}
+          </tr></thead>
+          <tbody id="member-table-body" class="divide-y divide-slate-100">${appState.members.map(renderMemberRow).join('')}</tbody>
         </table>
       </div>
-    </div>
-  `;
+    </section>`;
 }
-
+function renderMemberRow(m) {
+ const reset=currentUser.role==='admin'?'<button onclick="openResetUserPasswordModal(\''+m.id+'\',\''+String(m.fullName).replace(/'/g,'&#39;')+'\')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button>':'-';
+ const manage=currentUser.role==='admin'?'<td class="p-3 whitespace-nowrap"><button onclick="openMemberModal(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs">แก้ไข</button> <button onclick="deleteMemberAccount(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs">ลบ</button></td>':'';
+ return '<tr class="hover:bg-slate-50"><td class="p-3 font-bold text-theme-primary">'+m.houseNo+'</td><td class="p-3 font-medium">'+m.fullName+'</td><td class="p-3">'+(m.phone||'-')+'</td><td class="p-3 font-mono">'+(m.meterNo||'-')+'</td><td class="p-3 text-right font-mono font-bold">'+m.lastMeter+'</td><td class="p-3">'+reset+'</td>'+manage+'</tr>';
+}
+function filterMemberRows() {
+ const q=(document.getElementById('member-search')?.value||'').trim().toLowerCase();
+ const rows=appState.members.filter(m=>[m.houseNo,m.fullName,m.phone,m.meterNo].some(v=>String(v||'').toLowerCase().includes(q)));
+ const body=document.getElementById('member-table-body');
+ if(body) body.innerHTML=rows.map(renderMemberRow).join('') || '<tr><td colspan="7" class="p-6 text-center text-slate-400">ไม่พบรายชื่อที่ตรงกับคำค้นหา</td></tr>';
+}
+function openMemberModal(memberId='') {
+ if(currentUser.role!=='admin'){showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขทะเบียนผู้ใช้น้ำได้','error');return;}
+ const member=memberId?appState.members.find(m=>m.id===memberId):null;
+ const editing=!!member;
+ openModal(`
+  <div class="p-5 sm:p-6 space-y-4"><h3 class="font-bold">${editing?'แก้ไขทะเบียนผู้ใช้น้ำ':'เพิ่มทะเบียนผู้ใช้น้ำ'}</h3>
+   <form id="member-editor-form" class="space-y-3 text-sm">
+    <label class="block">บ้านเลขที่<input id="member-house" required class="w-full border rounded-xl p-2.5" value="${member?.houseNo||''}" ${editing?'readonly':''}></label>
+    <label class="block">ชื่อ-นามสกุล<input id="member-name" required class="w-full border rounded-xl p-2.5" value="${member?.fullName||''}"></label>
+    <label class="block">เบอร์โทรศัพท์<input id="member-phone" class="w-full border rounded-xl p-2.5" value="${member?.phone||''}"></label>
+    <label class="block">เลขมิเตอร์เริ่มต้น / หมายเลขมิเตอร์<input id="member-meter-no" class="w-full border rounded-xl p-2.5" value="${member?.meterNo||''}"></label>
+    <label class="block">เลขมิเตอร์ล่าสุด<input id="member-last-meter" type="number" min="0" required class="w-full border rounded-xl p-2.5" value="${member?.lastMeter??0}"></label>
+    ${editing?'':'<label class="block">รหัสผ่านเริ่มต้น<input id="member-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>'}
+    <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button class="bg-theme-primary text-white px-4 py-2 rounded-xl" type="submit">${editing?'บันทึกการแก้ไข':'เพิ่มผู้ใช้น้ำ'}</button></div>
+   </form>
+  </div>`);
+ document.getElementById('member-editor-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const payload={user_id:member?.userId||member?.id||('U-'+Date.now()),username:member?.username||document.getElementById('member-house').value.trim(),role:'resident',full_name:document.getElementById('member-name').value.trim(),house_no:document.getElementById('member-house').value.trim(),phone:document.getElementById('member-phone').value.trim(),meter_no:document.getElementById('member-meter-no').value.trim(),last_meter:String(document.getElementById('member-last-meter').value)};
+  if(!editing) payload.password=document.getElementById('member-password').value;
+  await waterApiRequest('saveUser',{data:payload});
+  if(editing){Object.assign(member,{fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});}
+  else appState.members.push({id:payload.user_id,userId:payload.user_id,username:payload.username,role:'member',houseNo:payload.house_no,fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});
+  await recordAuditLog(editing?'แก้ไขทะเบียนผู้ใช้น้ำ':'เพิ่มทะเบียนผู้ใช้น้ำ', 'บ้านเลขที่ '+payload.house_no);
+  closeModal();showToast(editing?'แก้ไขข้อมูลผู้ใช้น้ำแล้ว':'เพิ่มผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
+ });
+}
+async function deleteMemberAccount(id) {
+ if(currentUser.role!=='admin')return showToast('ไม่มีสิทธิ์ลบผู้ใช้น้ำ','error');
+ const member=appState.members.find(m=>m.id===id);if(!member)return;
+ if(!confirm('ยืนยันลบทะเบียนผู้ใช้น้ำบ้านเลขที่ '+member.houseNo+'?'))return;
+ await waterApiRequest('deleteUser',{id});
+ appState.members=appState.members.filter(m=>m.id!==id);
+ await recordAuditLog('ลบทะเบียนผู้ใช้น้ำ','บ้านเลขที่ '+member.houseNo);
+ showToast('ลบทะเบียนผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
+}
 function openAddMemberModal() {
   openModal(`
     <div class="p-6 space-y-4">
@@ -1080,7 +1312,7 @@ function openAddMemberModal() {
         <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล</label><input type="text" id="nm-name" required class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เบอร์โทรศัพท์</label><input type="text" id="nm-phone" class="w-full border rounded-xl p-2.5" /></div>
         <div><label class="block text-xs font-semibold mb-1">เลขมิเตอร์เริ่มต้น</label><input type="number" id="nm-meter" value="0" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (เข้ารหัส SHA-256)</label><input type="password" id="nm-pass" value="1234" required class="w-full border rounded-xl p-2.5" /></div>
+        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (จัดเก็บเป็น Hash)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-theme-primary text-white rounded-xl text-xs font-semibold">บันทึกข้อมูลสมาชิก</button>
@@ -1092,17 +1324,22 @@ function openAddMemberModal() {
   document.getElementById('add-member-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const houseNo = document.getElementById('nm-house').value.trim();
-    const passHash = await sha256Hash(document.getElementById('nm-pass').value.trim());
-    appState.members.push({
-      id: 'M' + Date.now(),
-      houseNo,
-      username: houseNo,
-      passwordHash: passHash,
+    const newUserId = 'U-' + Date.now();
+    const newMember = {
+      id: newUserId, userId: newUserId,
+      houseNo, username: houseNo,
       fullName: document.getElementById('nm-name').value.trim(),
       phone: document.getElementById('nm-phone').value.trim(),
       lastMeter: Number(document.getElementById('nm-meter').value || 0),
       status: 'ปกติ'
-    });
+    };
+    await waterApiRequest('saveUser', { data: {
+      user_id: newMember.id, username: houseNo,
+      password: document.getElementById('nm-pass').value,
+      role: 'resident', full_name: newMember.fullName, house_no: houseNo,
+      phone: newMember.phone, meter_no: '', last_meter: String(newMember.lastMeter)
+    }});
+    appState.members.push(newMember);
     await recordAuditLog('เพิ่มสมาชิกผู้ใช้น้ำใหม่', `บ้านเลขที่ ${houseNo}`);
     closeModal();
     showToast('เพิ่มข้อมูลผู้ใช้น้ำเรียบร้อยแล้ว', 'success');
@@ -1135,52 +1372,49 @@ function renderRatesMasterView(container) {
     appState.rates.serviceFee = parseFloat(document.getElementById('rate-svc').value);
     appState.rates.meterFee = parseFloat(document.getElementById('rate-meter').value);
     appState.rates.vatPercent = parseFloat(document.getElementById('rate-vat').value);
+    await waterApiRequest('saveRates', { data: {
+      rate_id: 'R01', price_per_unit: String(appState.rates.pricePerUnit),
+      service_fee: String(appState.rates.serviceFee), meter_fee: String(appState.rates.meterFee),
+      vat_percent: String(appState.rates.vatPercent)
+    }});
     await recordAuditLog('แก้ไขอัตราค่าน้ำและ VAT', `หน่วยละ ${appState.rates.pricePerUnit} บาท, VAT ${appState.rates.vatPercent}%`);
     showToast('บันทึกอัตราค่าน้ำและ VAT เรียบร้อยแล้ว', 'success');
   });
 }
 
 function renderUsersMasterView(container) {
-  container.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-bold text-base text-slate-800">จัดการผู้ใช้งานและสิทธิ์การเข้าถึง (RBAC)</h2>
-          <p class="text-xs text-slate-500">กำหนดบทบาทผู้ดูแลระบบ เหรัญญิก พนักงานออกบิล และรีเซ็ตรหัสผ่าน</p>
-        </div>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 border-b text-slate-600">
-              <th class="p-3">Username</th>
-              <th class="p-3">ชื่อ-นามสกุล</th>
-              <th class="p-3">บทบาทสิทธิ์ (Role)</th>
-              <th class="p-3">ตำแหน่ง</th>
-              <th class="p-3 text-center">จัดการความปลอดภัย</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${appState.users.map((u) => `
-              <tr class="hover:bg-slate-50">
-                <td class="p-3 font-mono font-bold text-theme-primary">${u.username}</td>
-                <td class="p-3 font-medium">${u.fullName}</td>
-                <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">${getRoleLabel(u.role)}</span></td>
-                <td class="p-3 text-xs text-slate-500">${u.position}</td>
-                <td class="p-3 text-center">
-                  <button onclick="openResetUserPasswordModal('${u.id}', '${u.fullName}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
-                    <i class="fa-solid fa-key"></i> รีเซ็ตรหัสผ่าน
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+ if(currentUser.role!=='admin'){container.innerHTML='<p class="p-6">ไม่มีสิทธิ์เข้าถึง</p>';return;}
+ container.innerHTML=`
+ <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+  <header class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-bold">จัดการผู้ใช้งานและสิทธิ์</h2><p class="text-xs text-slate-500">เพิ่มบัญชีผู้ดูแล เหรัญญิก และเจ้าหน้าที่ พร้อมกำหนด Role</p></div><button onclick="openSystemUserModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs">+ เพิ่มผู้ใช้งาน</button></header>
+  <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm"><thead><tr class="bg-slate-50"><th class="p-3">Username</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">Role</th><th class="p-3">ตำแหน่ง</th><th class="p-3">รหัสผ่าน</th><th class="p-3">จัดการ</th></tr></thead><tbody class="divide-y">
+  ${appState.users.map(u=>`<tr><td class="p-3 font-mono">${u.username}</td><td class="p-3">${u.fullName}</td><td class="p-3">${getRoleLabel(u.role)}</td><td class="p-3">${u.position||'-'}</td><td class="p-3"><button onclick="openResetUserPasswordModal('${u.id}','${String(u.fullName).replace(/'/g,"&#39;")}')" class="bg-indigo-600 text-white px-2 py-1 rounded-lg">รีเซ็ตรหัสผ่าน</button></td><td class="p-3"><button onclick="deleteSystemUser('${u.id}')" class="bg-red-50 text-red-700 px-2 py-1 rounded-lg">ลบ</button></td></tr>`).join('')}
+  </tbody></table></div></section>`;
 }
-
+function openSystemUserModal(){
+ if(currentUser.role!=='admin')return;
+ openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">เพิ่มบัญชีผู้ใช้งานและกำหนดสิทธิ์</h3><form id="system-user-form" class="space-y-3">
+ <label class="block text-xs">Username<input id="su-username" required class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">ชื่อ-นามสกุล<input id="su-name" required class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">บทบาท<select id="su-role" class="w-full border rounded-xl p-2.5"><option value="admin">Admin</option><option value="treasurer">Treasurer</option><option value="staff">Staff</option></select></label>
+ <label class="block text-xs">ตำแหน่ง<input id="su-position" class="w-full border rounded-xl p-2.5"></label>
+ <label class="block text-xs">รหัสผ่านเริ่มต้น<input id="su-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>
+ <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">สร้างบัญชี</button></div></form></div>`);
+ document.getElementById('system-user-form').addEventListener('submit',async e=>{
+  e.preventDefault();const id='U-'+Date.now(),username=document.getElementById('su-username').value.trim();
+  const user={user_id:id,username,role:document.getElementById('su-role').value,full_name:document.getElementById('su-name').value.trim(),position:document.getElementById('su-position').value.trim(),password:document.getElementById('su-password').value,status:'active'};
+  await waterApiRequest('saveUser',{data:user});appState.users.push({id,userId:id,username,role:user.role,fullName:user.full_name,position:user.position});
+  await recordAuditLog('เพิ่มบัญชีผู้ใช้งาน',username);closeModal();showToast('เพิ่มบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
+ });
+}
+async function deleteSystemUser(id){
+ if(currentUser.role!=='admin')return;
+ const user=appState.users.find(u=>u.id===id);if(!user)return;
+ if(user.id===currentUser.id)return showToast('ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้','error');
+ if(!confirm('ยืนยันลบบัญชี '+user.username+'?'))return;
+ await waterApiRequest('deleteUser',{id});appState.users=appState.users.filter(u=>u.id!==id);
+ await recordAuditLog('ลบบัญชีผู้ใช้งาน',user.username);showToast('ลบบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
+}
 function openResetUserPasswordModal(userId, fullName) {
   openModal(`
     <div class="p-6 space-y-4">
@@ -1201,9 +1435,11 @@ function openResetUserPasswordModal(userId, fullName) {
 
   document.getElementById('reset-pwd-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const user = appState.users.find((u) => u.id === userId);
+    const user = appState.users.find((u) => u.id === userId) || appState.members.find((u) => u.id === userId);
     if (user) {
-      user.passwordHash = await sha256Hash(document.getElementById('rp-new').value.trim());
+      await waterApiRequest('resetPassword', {
+        target_user_id: userId, new_password: document.getElementById('rp-new').value
+      });
       await recordAuditLog('รีเซ็ตรหัสผ่านผู้ใช้งาน', `เปลี่ยนรหัสผ่านให้ ${fullName}`);
       closeModal();
       showToast('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
@@ -1282,12 +1518,12 @@ function renderSecuritySettingsView(container) {
             </div>
             <div>
               <h2 class="font-bold text-base text-slate-800">สถานะการเข้ารหัสข้อมูล (Web Crypto API)</h2>
-              <p class="text-xs text-emerald-600 font-semibold">กำลังทำงานเต็มรูปแบบ (Active &amp; Protected)</p>
+              <p class="text-xs text-emerald-600 font-semibold">ตรวจสอบสิทธิ์ฝั่งเซิร์ฟเวอร์ (Server-side)</p>
             </div>
           </div>
           <div class="space-y-2.5 text-xs text-slate-600">
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสฐานข้อมูล LocalStorage:</span><b class="font-mono text-slate-900">AES-GCM (256-bit)</b></div>
-            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมแฮชรหัสผ่านผู้ใช้งาน:</span><b class="font-mono text-slate-900">SHA-256 + Salted</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>อัลกอริทึมเข้ารหัสการเชื่อมต่อข้อมูลหลัก:</span><b class="font-mono text-slate-900">Google Sheets API</b></div>
+            <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การยืนยันตัวตน:</span><b class="font-mono text-slate-900">Server Session Token</b></div>
             <div class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>การอนุญาตสิทธิ์เข้าถึงข้อมูล (RBAC):</span><b class="text-emerald-700">แยกสิทธิ์ 4 ระดับชัดเจน</b></div>
           </div>
         </div>
@@ -1380,6 +1616,15 @@ function renderVillageSettingsView(container) {
     appState.bank.bankName = document.getElementById('vil-bank').value.trim();
     appState.bank.accountNo = document.getElementById('vil-accno').value.trim();
     appState.bank.accountName = document.getElementById('vil-accname').value.trim();
+    await waterApiRequest('saveVillage', { data: {
+      village_name: appState.village.name, address: appState.village.address,
+      phone: appState.village.phone, tax_id: appState.village.taxId || '',
+      bill_header: appState.village.billFooter
+    }});
+    await waterApiRequest('saveBank', { data: {
+      bank_id: 'B01', bank_name: appState.bank.bankName, account_name: appState.bank.accountName,
+      account_no: appState.bank.accountNo, qr_url: appState.bank.qrUrl || ''
+    }});
     document.getElementById('sidebar-village-name').innerText = appState.village.name;
     await recordAuditLog('แก้ไขข้อมูลหมู่บ้านและหัวบิล', appState.village.name);
     showToast('บันทึกข้อมูลหมู่บ้านเรียบร้อยแล้ว', 'success');
@@ -1504,12 +1749,14 @@ function openMemberPayModal(billId) {
     b.slipRef = ref;
 
     if (method === 'เงินสด') {
+      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method, collected_by: currentUser.fullName });
       b.status = 'ชำระแล้ว';
       b.collectedBy = currentUser.fullName;
       b.verifiedBy = currentUser.role === 'treasurer' ? currentUser.fullName : 'รอเหรัญญิกรับยอดนำส่ง';
       await recordAuditLog('รับชำระค่าน้ำด้วยเงินสด', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
       showToast('บันทึกการรับชำระเงินสดเรียบร้อยแล้ว', 'success');
     } else {
+      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: method, slip_base64: ref });
       b.status = 'รอตรวจสอบ';
       b.collectedBy = 'โอนเข้าบัญชีหมู่บ้าน';
       await recordAuditLog('แจ้งโอนเงินชำระค่าน้ำ', `บิล ${b.billId} บ้าน ${b.houseNo} เลขอ้างอิง ${ref}`);
@@ -1550,10 +1797,35 @@ function openSlipPreviewModal(billId) {
 
 window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
-  await initializeSystemData();
-  if (typeof syncFromCloudIfAvailable === 'function') syncFromCloudIfAvailable();
-  const savedSession = await loadEncryptedSession();
-  if (savedSession) {
+  localStorage.removeItem(STORAGE_KEY_ENCRYPTED);   // ล้าง vault เก่าที่เลิกใช้แล้ว
+  const hasToken = !!sessionStorage.getItem(WATER_SESSION_KEY);
+  const saved = hasToken ? await loadEncryptedSession() : null;
+  if (saved && ['admin', 'treasurer', 'staff', 'member'].includes(saved.role)) {
+    // มี session อยู่แล้ว (รีเฟรชหน้า): เข้าแอปทันทีพร้อม skeleton แล้วโหลดข้อมูลเบื้องหลัง ไม่กะพริบผ่านหน้า login
+    currentUser = saved;
+    appState = null;
+    dataStatus = 'loading';
     enterApplication();
+    loadAppData();
+  } else {
+    if (hasToken) waterLogout();
+    currentUser = null;
+    sessionStorage.removeItem(STORAGE_KEY_SESSION);
+    showLoginScreen();
   }
+});
+
+/* ปุ่มแสดง/ซ่อนรหัสผ่าน */
+document.getElementById('toggle-password').addEventListener('click', () => {
+  const input = document.getElementById('login-password');
+  const btn = document.getElementById('toggle-password');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', String(show));
+  btn.setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+  btn.firstElementChild.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  input.focus();
+});
+['login-username', 'login-password'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', clearLoginError);
 });

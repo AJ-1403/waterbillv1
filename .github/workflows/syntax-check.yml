@@ -1,0 +1,42 @@
+name: Syntax validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [repair/v6-google-sheets-role-login]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate Vercel environment config
+        run: |
+          WATER_API_URL="https://script.google.com/macros/s/TEST_DEPLOYMENT_ID/exec" npm run build
+          node --check env-config.js
+      - name: Check browser JavaScript
+        run: |
+          node --check api.js
+          node --check crypto.js
+          node --check app.js
+          node --check treasurer/treasurer.js
+      - name: Check Apps Script JavaScript syntax
+        run: |
+          cp google_app_script/Code.gs /tmp/Code.js
+          node --check /tmp/Code.js
+      - name: Check role-only login routing
+        run: |
+          ! grep -Eq 'treasurer-gate-form|treasurer-login-gate|quick-btn-treasurer|sidebar-treasurer-link' index.html app.js treasurer/treasurer.html treasurer/treasurer.js
+          ! grep -Fq 'treasurer/treasurer.html' index.html
+          grep -Fq 'fin-overview' app.js
+          grep -Fq 'showWaterLoading' api.js
+          grep -Fq 'water-loading-dialog' api.js
+          ! grep -Fq 'fa-spinner fa-spin' app.js treasurer/treasurer.js
+          grep -Fq 'treasurer/treasurer.js' index.html
+          ! grep -Fq 'เปิดหน้าเหรัญญิก (หน้าแยก)' app.js
+          grep -Fq 'window.WATER_API_URL' api.js
+          grep -Fq 'env-config.js' index.html
