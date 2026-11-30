@@ -21,11 +21,11 @@ const MENU_STRUCTURE = [
     label: 'ออกบิล',
     icon: 'fa-solid fa-file-invoice-dollar',
     type: 'group',
-    roles: ['admin', 'staff', 'member'],
+    roles: ['admin', 'treasurer', 'staff', 'member'],
     children: [
       { id: 'billing-create', label: 'จดมิเตอร์และออกบิล', roles: ['admin', 'staff'] },
-      { id: 'billing-history', label: 'ประวัติการออกบิล', roles: ['admin', 'staff', 'member'] },
-      { id: 'billing-unpaid', label: 'ใบแจ้งหนี้ค้างชำระ', roles: ['admin', 'staff', 'member'] }
+      { id: 'billing-history', label: 'ประวัติการออกบิล', roles: ['admin', 'treasurer', 'staff', 'member'] },
+      { id: 'billing-unpaid', label: 'ใบแจ้งหนี้ค้างชำระ', roles: ['admin', 'treasurer', 'staff', 'member'] }
     ]
   },
   {
@@ -35,9 +35,10 @@ const MENU_STRUCTURE = [
     type: 'group',
     roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'fin-treasurer-page', label: 'เปิดหน้าเหรัญญิก (หน้าแยก)', roles: ['admin', 'treasurer'], external: 'treasurer/treasurer.html' },
-      { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน', roles: ['admin', 'treasurer', 'staff'] },
+      { id: 'fin-overview', label: 'ภาพรวมการเงินเหรัญญิก', roles: ['admin', 'treasurer'] },
+      { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน / อนุมัติสลิป', roles: ['admin', 'treasurer', 'staff'] },
       { id: 'fin-collectors', label: 'ตรวจสอบคนรับเงิน', roles: ['admin', 'treasurer'] },
+      { id: 'fin-reconcile', label: 'บันทึกกระทบยอด', roles: ['admin', 'treasurer'] },
       { id: 'fin-ledger', label: 'บันทึกรายรับ-รายจ่ายอื่น ๆ', roles: ['admin', 'treasurer'] }
     ]
   },
@@ -108,18 +109,6 @@ function renderSidebarMenu() {
           <div id="sub-${item.id}" class="submenu-wrapper ${isOpen ? 'open' : ''} pl-4 pr-1 mt-1 space-y-1">
             ${visibleChildren
               .map((sub) => {
-                if (sub.external) {
-                  return `
-                    <a href="${sub.external}"
-                      class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition text-emerald-300 hover:text-white hover:bg-emerald-800/60 font-semibold">
-                      <span class="flex items-center gap-2.5 truncate">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                        <span class="truncate">${sub.label}</span>
-                      </span>
-                      <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                    </a>
-                  `;
-                }
                 const subActive = activeRoute === sub.id;
                 return `
                   <button onclick="navigateTo('${sub.id}')"
@@ -164,6 +153,12 @@ function toggleMobileSidebar(show) {
 }
 
 function navigateTo(routeId) {
+  const route = MENU_STRUCTURE.find(item => item.id === routeId || item.children?.some(child => child.id === routeId));
+  const routeItem = route?.id === routeId ? route : route?.children?.find(child => child.id === routeId);
+  if (!routeItem || !routeItem.roles.includes(currentUser?.role)) {
+    showToast('บัญชีนี้ไม่มีสิทธิ์เข้าถึงเมนูดังกล่าว', 'error');
+    return;
+  }
   activeRoute = routeId;
   toggleMobileSidebar(false);
   updateTopHeader(routeId);
@@ -209,8 +204,9 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const uname = document.getElementById('login-username').value.trim();
   const pwd = document.getElementById('login-password').value;
-  const button = e.submitter;
-  if (button) button.disabled = true;
+  const button = e.submitter || document.querySelector('#login-form button[type="submit"]');
+  const originalButton = button?.innerHTML;
+  if (button) { button.disabled = true; button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>กำลังตรวจสอบและโหลดข้อมูล…</span>'; button.setAttribute('aria-busy', 'true'); }
   try {
     const rawUser = await waterLogin(uname, pwd);
     const user = {
@@ -222,8 +218,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     appState = waterMapData(await waterLoadData());
     currentUser = user;
     await saveEncryptedSession(user);
-    if (user.role === 'treasurer') { window.location.replace('treasurer/treasurer.html'); return; }
-    if (!['admin', 'staff', 'member'].includes(user.role)) {
+    if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
       await waterLogout();
       await saveEncryptedSession(null);
       throw new Error('บัญชีนี้ยังไม่ได้กำหนด Role ที่รองรับ กรุณาติดต่อผู้ดูแลระบบ');
@@ -231,7 +226,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     enterApplication();
   } catch (error) {
     showToast(error.message || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
-  } finally { if (button) button.disabled = false; }
+  } finally { if (button) { button.disabled = false; button.innerHTML = originalButton; button.removeAttribute('aria-busy'); } }
 });
 
 function enterApplication() {
@@ -250,6 +245,7 @@ function enterApplication() {
   startSessionTimer();
 
   if (currentUser.role === 'staff') navigateTo('billing-create');
+  else if (currentUser.role === 'treasurer') navigateTo('fin-overview');
   else navigateTo('dashboard');
 }
 
@@ -317,9 +313,11 @@ function renderWorkspaceView(routeId) {
     case 'billing-create': renderBillingCreateView(container); break;
     case 'billing-history': renderBillingListView(container, false); break;
     case 'billing-unpaid': renderBillingListView(container, true); break;
-    case 'fin-payers': renderPayerVerificationView(container); break;
-    case 'fin-collectors': renderCollectorAuditView(container); break;
-    case 'fin-ledger': renderOtherLedgerView(container); break;
+    case 'fin-overview': destroyTrCharts(); renderTrOverview(container); break;
+    case 'fin-payers': destroyTrCharts(); renderTrPayers(container); break;
+    case 'fin-collectors': destroyTrCharts(); renderTrCollectors(container); break;
+    case 'fin-reconcile': destroyTrCharts(); renderTrReconcile(container); break;
+    case 'fin-ledger': destroyTrCharts(); renderTrLedger(container); break;
     case 'master-members': renderMembersMasterView(container); break;
     case 'master-rates': renderRatesMasterView(container); break;
     case 'master-users': renderUsersMasterView(container); break;
@@ -1561,11 +1559,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   const savedSession = await loadEncryptedSession();
   if (savedSession && appState) {
     currentUser = savedSession;
-    if (currentUser.role === 'treasurer') {
-      window.location.replace('treasurer/treasurer.html');
-      return;
-    }
-    if (['admin', 'staff', 'member'].includes(currentUser.role)) enterApplication();
+    if (['admin', 'treasurer', 'staff', 'member'].includes(currentUser.role)) enterApplication();
     else {
       await waterLogout();
       await saveEncryptedSession(null);
