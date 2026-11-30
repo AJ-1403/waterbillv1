@@ -706,9 +706,9 @@ function filterBillRows(onlyUnpaid) {
 function renderBillTableRow(b) {
  const badge=b.status==='ชำระแล้ว'?'bg-emerald-100 text-emerald-700':b.status==='รอตรวจสอบ'?'bg-blue-100 text-blue-700':'bg-amber-100 text-amber-700';
  const admin=currentUser.role==='admin';
- let actions='<button onclick="openReceiptModal(\\''+b.billId+'\\')" class="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs">ใบเสร็จ</button>';
- if(b.status==='รอชำระเงิน'&&currentUser.role==='member') actions+='<button onclick="openMemberPayModal(\\''+b.billId+'\\')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">ชำระเงิน</button>';
- if(admin) actions+='<button onclick="openEditBillModal(\\''+b.billId+'\\')" class="bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs">แก้ไข</button><button onclick="deleteBillRecord(\\''+b.billId+'\\')" class="bg-red-50 text-red-700 px-2.5 py-1.5 rounded-lg text-xs">ลบ</button>';
+ let actions='<button onclick="openReceiptModal(\''+b.billId+'\')" class="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs">ใบเสร็จ</button>';
+ if(b.status==='รอชำระเงิน'&&currentUser.role==='member') actions+='<button onclick="openMemberPayModal(\''+b.billId+'\')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">ชำระเงิน</button>';
+ if(admin) actions+='<button onclick="openEditBillModal(\''+b.billId+'\')" class="bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs">แก้ไข</button><button onclick="deleteBillRecord(\''+b.billId+'\')" class="bg-red-50 text-red-700 px-2.5 py-1.5 rounded-lg text-xs">ลบ</button>';
  return '<tr class="hover:bg-slate-50"><td class="p-3"><div class="font-mono text-xs font-bold">'+b.billId+'</div><div class="text-[11px] text-slate-400">รอบ '+b.billingMonth+'</div></td><td class="p-3 font-bold text-theme-primary">'+b.houseNo+'</td><td class="p-3">'+b.memberName+'</td><td class="p-3 text-right">'+b.units+'</td><td class="p-3 text-right font-bold">'+formatMoney(b.totalAmount)+' ฿</td><td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold '+badge+'">'+b.status+'</span></td><td class="p-3 text-center whitespace-nowrap space-x-1">'+actions+'</td></tr>';
 }
 function openEditBillModal(billId){
