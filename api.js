@@ -1,11 +1,63 @@
-/* Water Bill V5 API adapter. Configure the deployed Apps Script URL here. */
+/* Water Bill API adapter. Configure the deployed Apps Script URL here. */
 const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
+
+const WATER_LOADING_LABELS = {
+  login: ['กำลังเข้าสู่ระบบ', 'กำลังตรวจสอบชื่อผู้ใช้และรหัสผ่าน'],
+  getAllData: ['กำลังโหลดข้อมูล', 'กำลังดึงข้อมูลจากฐานข้อมูล กรุณารอสักครู่'],
+  saveUser: ['กำลังบันทึกผู้ใช้งาน', 'กำลังบันทึกข้อมูลบัญชีและสิทธิ์'],
+  deleteUser: ['กำลังลบผู้ใช้งาน', 'กำลังลบบัญชีออกจากทะเบียน'],
+  resetPassword: ['กำลังรีเซ็ตรหัสผ่าน', 'กำลังบันทึกรหัสผ่านใหม่อย่างปลอดภัย'],
+  saveBill: ['กำลังบันทึกและออกบิล', 'กำลังบันทึกเลขมิเตอร์และสร้างใบแจ้งหนี้'],
+  deleteBill: ['กำลังลบรายการบิล', 'กำลังปรับปรุงประวัติใบแจ้งหนี้'],
+  payBill: ['กำลังส่งข้อมูลการชำระเงิน', 'กำลังบันทึกข้อมูลแจ้งชำระ'],
+  approveBill: ['กำลังปรับปรุงสถานะการชำระ', 'กำลังบันทึกผลการตรวจสอบรายการชำระเงิน'],
+  saveFinanceRecord: ['กำลังบันทึกรายการการเงิน', 'กำลังบันทึกข้อมูลลงสมุดการเงิน'],
+  recordAuditLog: ['กำลังบันทึกประวัติการทำรายการ', 'กำลังจัดเก็บบันทึกการใช้งาน'],
+  updateMeterReading: ['กำลังบันทึกเลขมิเตอร์', 'กำลังปรับปรุงเลขมิเตอร์ล่าสุด'],
+  saveRates: ['กำลังบันทึกอัตราค่าน้ำ', 'กำลังปรับปรุงอัตราค่าบริการ'],
+  saveVillage: ['กำลังบันทึกข้อมูลหมู่บ้าน', 'กำลังปรับปรุงข้อมูลหัวบิล'],
+  saveBank: ['กำลังบันทึกข้อมูลบัญชี', 'กำลังปรับปรุงข้อมูลบัญชีรับชำระ']
+};
+let waterLoadingCount = 0;
+let waterLoadingTitle = '';
+let waterLoadingDetail = '';
+
+function showWaterLoading(action) {
+  const copy = WATER_LOADING_LABELS[action] || ['กำลังดำเนินการ', 'ระบบกำลังบันทึกข้อมูล กรุณารอสักครู่'];
+  waterLoadingCount += 1;
+  if (waterLoadingCount === 1) {
+    waterLoadingTitle = copy[0];
+    waterLoadingDetail = copy[1];
+  }
+  let modal = document.getElementById('water-loading-dialog');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'water-loading-dialog';
+    modal.className = 'water-loading-overlay';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-live', 'polite');
+    modal.innerHTML = '<div class="water-loading-card"><div class="water-loading-ring" aria-hidden="true"></div><h2 id="water-loading-title"></h2><p id="water-loading-detail"></p><span class="water-loading-footnote">โปรดอย่าปิดหน้านี้ระหว่างดำเนินการ</span></div>';
+    document.body.appendChild(modal);
+  }
+  document.getElementById('water-loading-title').textContent = waterLoadingTitle;
+  document.getElementById('water-loading-detail').textContent = waterLoadingDetail;
+  modal.classList.add('is-visible');
+}
+function hideWaterLoading() {
+  waterLoadingCount = Math.max(0, waterLoadingCount - 1);
+  if (waterLoadingCount === 0) {
+    const modal = document.getElementById('water-loading-dialog');
+    if (modal) modal.classList.remove('is-visible');
+  }
+}
 
 function waterApiRequest(action, data = {}, token = '') {
   if (!WATER_API_URL || !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(WATER_API_URL)) {
     return Promise.reject(new Error('ยังไม่ได้ตั้งค่า Google Apps Script Web App URL'));
   }
+  showWaterLoading(action);
   return fetch(WATER_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -15,7 +67,7 @@ function waterApiRequest(action, data = {}, token = '') {
     const result = await response.json();
     if (!result || result.status !== 'success') throw new Error(result?.message || 'ไม่สามารถดำเนินการได้');
     return result;
-  });
+  }).finally(hideWaterLoading);
 }
 
 async function waterLogin(username, password) {
