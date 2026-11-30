@@ -106,7 +106,7 @@ function handleRequest(e) {
         if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ออกบิล'});
         result = saveBillData(payload.data); break;
       case 'deleteBill':
-        if (!requireRole(requester, ['admin','staff'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ลบบิล'});
+        if (!requireRole(requester, ['admin'])) return jsonOutput({status:'error',message:'ไม่มีสิทธิ์ลบบิล'});
         result = deleteRow('Bills', 'bill_id', payload.id); break;
       case 'payBill':
         if (!requireRole(requester, ['resident'])) return jsonOutput({status:'error',message:'เฉพาะสมาชิกผู้ใช้น้ำเท่านั้นที่แจ้งชำระบิลได้'});
@@ -333,7 +333,7 @@ function setupFinanceSheets() {
     if (!sheet) sheet = SS.insertSheet(name);
     if (sheet.getLastRow() === 0) sheet.getRange(1,1,1,schemas[name].length).setValues([schemas[name]]);
   });
-  return 'สร้าง/ตรวจสอบชีตการเงิน V5 เรียบร้อยแล้ว';
+  return 'สร้าง/ตรวจสอบชีตการเงินเรียบร้อยแล้ว';
 }
 
 function updateMeterReading(userId, lastMeter) {
