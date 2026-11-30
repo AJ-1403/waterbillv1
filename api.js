@@ -3,33 +3,34 @@ const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
 
 const WATER_LOADING_LABELS = {
-  login: ['กำลังเข้าสู่ระบบ', 'กำลังตรวจสอบชื่อผู้ใช้และรหัสผ่าน'],
-  getAllData: ['กำลังโหลดข้อมูล', 'กำลังดึงข้อมูลจากฐานข้อมูล กรุณารอสักครู่'],
-  readMeterImage: ['กำลังอ่านเลขมิเตอร์จากภาพ', 'ระบบกำลังประมวลผลภาพ กรุณารอสักครู่'],
-  saveUser: ['กำลังบันทึกผู้ใช้งาน', 'กำลังบันทึกข้อมูลบัญชีและสิทธิ์'],
-  deleteUser: ['กำลังลบผู้ใช้งาน', 'กำลังลบบัญชีออกจากทะเบียน'],
-  resetPassword: ['กำลังรีเซ็ตรหัสผ่าน', 'กำลังบันทึกรหัสผ่านใหม่อย่างปลอดภัย'],
-  saveBill: ['กำลังบันทึกและออกบิล', 'กำลังบันทึกเลขมิเตอร์และสร้างใบแจ้งหนี้'],
-  deleteBill: ['กำลังลบรายการบิล', 'กำลังปรับปรุงประวัติใบแจ้งหนี้'],
-  payBill: ['กำลังส่งข้อมูลการชำระเงิน', 'กำลังบันทึกข้อมูลแจ้งชำระ'],
-  approveBill: ['กำลังปรับปรุงสถานะการชำระ', 'กำลังบันทึกผลการตรวจสอบรายการชำระเงิน'],
-  saveFinanceRecord: ['กำลังบันทึกรายการการเงิน', 'กำลังบันทึกข้อมูลลงสมุดการเงิน'],
-  recordAuditLog: ['กำลังบันทึกประวัติการทำรายการ', 'กำลังจัดเก็บบันทึกการใช้งาน'],
-  updateMeterReading: ['กำลังบันทึกเลขมิเตอร์', 'กำลังปรับปรุงเลขมิเตอร์ล่าสุด'],
+  login: ['กำลังเข้าสู่ระบบ', 'กำลังตรวจสอบบัญชีผู้ใช้'],
+  getAllData: ['กำลังโหลดข้อมูล', 'กำลังดึงข้อมูลล่าสุด'],
+  readMeterImage: ['กำลังอ่านเลขมิเตอร์', 'กำลังประมวลผลภาพจากกล้อง'],
+  saveUser: ['กำลังบันทึกผู้ใช้งาน', 'กำลังบันทึกบัญชีและสิทธิ์'],
+  deleteUser: ['กำลังลบบัญชีผู้ใช้งาน', 'กำลังปรับปรุงทะเบียนบัญชี'],
+  resetPassword: ['กำลังรีเซ็ตรหัสผ่าน', 'กำลังบันทึกรหัสผ่านใหม่'],
+  saveBill: ['กำลังบันทึกและออกบิล', 'กำลังบันทึกเลขมิเตอร์และใบแจ้งหนี้'],
+  deleteBill: ['กำลังลบใบแจ้งหนี้', 'กำลังปรับปรุงประวัติบิล'],
+  payBill: ['กำลังส่งข้อมูลชำระเงิน', 'กำลังบันทึกการแจ้งชำระ'],
+  approveBill: ['กำลังปรับปรุงสถานะบิล', 'กำลังบันทึกผลตรวจสอบการชำระเงิน'],
+  saveFinanceRecord: ['กำลังบันทึกรายการการเงิน', 'กำลังบันทึกข้อมูลการเงิน'],
   saveRates: ['กำลังบันทึกอัตราค่าน้ำ', 'กำลังปรับปรุงอัตราค่าบริการ'],
   saveVillage: ['กำลังบันทึกข้อมูลหมู่บ้าน', 'กำลังปรับปรุงข้อมูลหัวบิล'],
-  saveBank: ['กำลังบันทึกข้อมูลบัญชี', 'กำลังปรับปรุงข้อมูลบัญชีรับชำระ']
+  saveBank: ['กำลังบันทึกบัญชีรับชำระ', 'กำลังปรับปรุงข้อมูลบัญชี'],
+  logout: ['กำลังออกจากระบบ', 'กำลังปิดเซสชันอย่างปลอดภัย']
 };
 let waterLoadingCount = 0;
 let waterLoadingTitle = '';
 let waterLoadingDetail = '';
+let waterLoadingVariant = 'spinner';
 
-function showWaterLoading(action) {
-  const copy = WATER_LOADING_LABELS[action] || ['กำลังดำเนินการ', 'ระบบกำลังบันทึกข้อมูล กรุณารอสักครู่'];
+function showWaterLoading(action, options = {}) {
+  const copy = WATER_LOADING_LABELS[action] || ['กำลังดำเนินการ', 'กำลังติดต่อระบบ กรุณารอสักครู่'];
   waterLoadingCount += 1;
   if (waterLoadingCount === 1) {
     waterLoadingTitle = copy[0];
     waterLoadingDetail = copy[1];
+    waterLoadingVariant = options.variant || 'spinner';
   }
   let modal = document.getElementById('water-loading-dialog');
   if (!modal) {
@@ -39,18 +40,42 @@ function showWaterLoading(action) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-live', 'polite');
-    modal.innerHTML = '<div class="water-loading-card"><div class="water-loading-ring" aria-hidden="true"></div><h2 id="water-loading-title"></h2><p id="water-loading-detail"></p><span class="water-loading-footnote">โปรดอย่าปิดหน้านี้ระหว่างดำเนินการ</span></div>';
+    modal.setAttribute('aria-label', 'สถานะการทำงาน');
+    modal.innerHTML = '<div class="water-loading-card"><div class="water-loading-mascot" aria-hidden="true"><i class="fa-solid fa-droplet"></i></div><div class="water-loading-ring" aria-hidden="true"></div><h2 id="water-loading-title"></h2><p id="water-loading-detail"></p><div id="water-loading-stepper" class="water-loading-stepper" hidden><div class="water-loading-step" data-step="1"><span>1</span><small>ตรวจสอบบัญชี</small></div><i></i><div class="water-loading-step" data-step="2"><span>2</span><small>โหลดข้อมูล</small></div><i></i><div class="water-loading-step" data-step="3"><span>3</span><small>เตรียมหน้าหลัก</small></div></div><div class="water-loading-progress"><span id="water-loading-progress-bar"></span></div><span class="water-loading-footnote">กรุณารอสักครู่</span></div>';
     document.body.appendChild(modal);
   }
+  const stepper = document.getElementById('water-loading-stepper');
+  stepper.hidden = waterLoadingVariant !== 'stepper';
   document.getElementById('water-loading-title').textContent = waterLoadingTitle;
   document.getElementById('water-loading-detail').textContent = waterLoadingDetail;
+  document.getElementById('water-loading-progress-bar').style.width = options.step ? (options.step * 33.333) + '%' : '18%';
+  if (waterLoadingVariant === 'stepper') updateWaterLoadingStep(options.step || 1);
+  modal.setAttribute('aria-hidden', 'false');
   modal.classList.add('is-visible');
 }
+
+function updateWaterLoadingStep(step, detail) {
+  const modal = document.getElementById('water-loading-dialog');
+  if (!modal) return;
+  const steps = modal.querySelectorAll('.water-loading-step');
+  steps.forEach((node) => {
+    const n = Number(node.dataset.step);
+    node.classList.toggle('is-active', n === step);
+    node.classList.toggle('is-complete', n < step);
+  });
+  const bar = document.getElementById('water-loading-progress-bar');
+  if (bar) bar.style.width = (step * 33.333) + '%';
+  if (detail) document.getElementById('water-loading-detail').textContent = detail;
+}
+
 function hideWaterLoading() {
   waterLoadingCount = Math.max(0, waterLoadingCount - 1);
   if (waterLoadingCount === 0) {
     const modal = document.getElementById('water-loading-dialog');
-    if (modal) modal.classList.remove('is-visible');
+    if (modal) {
+      modal.classList.remove('is-visible');
+      modal.setAttribute('aria-hidden', 'true');
+    }
   }
 }
 
