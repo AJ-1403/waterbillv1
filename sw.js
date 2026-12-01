@@ -1,5 +1,5 @@
-const CACHE_NAME = 'village-water-v6-env-20261130';
-const ASSETS = ['./index.html', './treasurer/treasurer.html', './style.css', './env-config.js', './api.js', './crypto.js', './app.js', './treasurer/treasurer.js', './manifest.json'];
+const CACHE_NAME = 'village-water-v7-20261201';
+const ASSETS = ['./index.html', './treasurer/treasurer.html', './style.css', './env-config.js', './api.js', './crypto.js', './app.js', './views-v7.js', './treasurer/treasurer.js', './manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));

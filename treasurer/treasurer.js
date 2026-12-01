@@ -31,7 +31,8 @@ function updatePendingSlipsBadge() {
 function switchTrTab(tabId) {
   const routes = { overview: 'fin-overview', payers: 'fin-payers', collectors: 'fin-collectors', reconcile: 'fin-reconcile', ledger: 'fin-ledger' };
   const routeId = routes[tabId] || routes.overview;
-  if (typeof navigateTo === 'function') navigateTo(routeId);
+  // กดบันทึกแล้วอยู่หน้าเดิม → บังคับวาดใหม่เพื่อให้รายการอัปเดต
+  if (typeof navigateTo === 'function') navigateTo(routeId, routeId === activeRoute);
 }
 
 function computeFinancialMetrics() {
@@ -43,7 +44,16 @@ function computeFinancialMetrics() {
   const otherIncome = appState.otherTransactions.filter((t) => t.type === 'รายรับ').reduce((s, t) => s + Number(t.amount), 0);
   const otherExpense = appState.otherTransactions.filter((t) => t.type === 'รายจ่าย').reduce((s, t) => s + Number(t.amount), 0);
   const netFundBalance = +(paidWater + otherIncome - otherExpense).toFixed(2);
-  return { paidWater, pendingVerify, unpaidWater, cashTotal, transferTotal, otherIncome, otherExpense, netFundBalance };
+  // เงินสดที่เจ้าหน้าที่เก็บไว้แต่ยังไม่นำส่งเหรัญญิก ยังไม่ได้อยู่ในมือเหรัญญิก/ธนาคาร จึงต้องหักออกตอนกระทบยอด
+  const treasurerNames = appState.users.filter((u) => u.role === 'treasurer').map((u) => u.fullName);
+  const collectors = [...new Set(appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy && !treasurerNames.includes(b.collectedBy)).map((b) => b.collectedBy))];
+  const cashOutstanding = +collectors.reduce((sum, name) => {
+    const collected = appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy === name).reduce((x, b) => x + Number(b.totalAmount), 0);
+    const remitted = appState.remittances.filter((r) => r.collectorName === name && r.status === 'รับยอดแล้ว').reduce((x, r) => x + Number(r.amount), 0);
+    return sum + Math.max(0, collected - remitted);
+  }, 0).toFixed(2);
+  const expectedBalance = +(netFundBalance - cashOutstanding).toFixed(2);
+  return { paidWater, pendingVerify, unpaidWater, cashTotal, transferTotal, otherIncome, otherExpense, netFundBalance, cashOutstanding, expectedBalance };
 }
 
 function renderTrOverview(container) {
@@ -65,7 +75,7 @@ function renderTrOverview(container) {
       </div>
     </div>
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
       <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
         <div class="text-xs text-slate-500">รายรับค่าน้ำที่อนุมัติแล้ว</div>
         <div class="text-xl font-bold text-emerald-600 mt-1">${formatMoney(m.paidWater)} ฿</div>
@@ -81,6 +91,11 @@ function renderTrOverview(container) {
         <div class="text-xl font-bold text-amber-600 mt-1">${formatMoney(m.unpaidWater)} ฿</div>
         <div class="text-[11px] text-slate-400 mt-1">${appState.bills.filter((b) => b.status === 'รอชำระเงิน').length} บิลยังไม่ชำระ</div>
       </div>
+      <button type="button" onclick="switchTrTab('collectors')" class="text-left bg-white p-4 rounded-2xl border ${m.cashOutstanding > 0 ? 'border-red-300' : 'border-slate-200/80'} shadow-xs">
+        <div class="text-xs ${m.cashOutstanding > 0 ? 'text-red-700' : 'text-slate-500'} font-semibold">เงินสดค้างนำส่ง</div>
+        <div class="text-xl font-bold ${m.cashOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'} mt-1">${formatMoney(m.cashOutstanding)} ฿</div>
+        <div class="text-[11px] text-slate-400 mt-1">เจ้าหน้าที่เก็บแล้วแต่ยังไม่ส่งเหรัญญิก</div>
+      </button>
       <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
         <div class="text-xs text-slate-500">รายรับ-รายจ่ายอื่นสุทธิ</div>
         <div class="text-sm font-bold text-emerald-600 mt-1">+${formatMoney(m.otherIncome)} ฿</div>
@@ -244,8 +259,8 @@ function renderTrCollectors(container) {
     <div class="space-y-6">
       <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="font-bold text-base text-slate-800">ตรวจสอบคนรับเงิน (กระทบยอดเงินสดเจ้าหน้าที่ภาคสนาม)</h2>
-          <p class="text-xs text-slate-500">ตรวจสอบยอดเงินสดที่เจ้าหน้าที่เก็บจากลูกบ้าน เทียบกับยอดเงินที่นำส่งเหรัญญิกจริง</p>
+          <h2 class="font-bold text-base text-slate-800">เงินสดที่เจ้าหน้าที่เก็บ / นำส่งเหรัญญิก</h2>
+          <p class="text-xs text-slate-500">เทียบเงินสดที่เจ้าหน้าที่เก็บจากลูกบ้าน กับยอดที่นำส่งเหรัญญิกจริง — ถ้ามียอด “ค้างนำส่ง” ให้กดบันทึกรับเงินเมื่อได้รับเงินแล้ว</p>
         </div>
         <button onclick="openTrRemitModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow">
           + บันทึกรับเงินสดนำส่งจากเจ้าหน้าที่
@@ -322,20 +337,34 @@ function openTrRemitModal() {
     </div>
   `, 'max-w-md');
 
+  // เลือกเจ้าหน้าที่แล้วเติมยอดค้างนำส่งให้อัตโนมัติ (แก้ไขได้ถ้านำส่งบางส่วน)
+  const fillOutstanding = () => {
+    const name = document.getElementById('tr-rem-col').value;
+    const collected = appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy === name).reduce((x, b) => x + Number(b.totalAmount), 0);
+    const remitted = appState.remittances.filter((r) => r.collectorName === name && r.status === 'รับยอดแล้ว').reduce((x, r) => x + Number(r.amount), 0);
+    const left = Math.max(0, +(collected - remitted).toFixed(2));
+    document.getElementById('tr-rem-amt').value = left || '';
+    document.getElementById('tr-rem-note').placeholder = left ? 'ค้างนำส่ง ' + formatMoney(left) + ' บาท' : 'ระบุรอบบิลหรือบ้านเลขที่';
+  };
+  document.getElementById('tr-rem-col').addEventListener('change', fillOutstanding);
+  fillOutstanding();
+
   document.getElementById('tr-remit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const restoreButton = setTreasurerButtonBusy(e.submitter, 'กำลังบันทึกรับยอด…');
     try {
     const collectorName = document.getElementById('tr-rem-col').value;
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
+    if (!(amount > 0)) { showToast('กรุณากรอกจำนวนเงินที่รับให้ถูกต้อง', 'error'); return; }
     const note = document.getElementById('tr-rem-note').value.trim();
     const now = new Date();
+    const remId = 'REM-' + Date.now();
     await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
-      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      remittance_id: remId, date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
       collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
     }});
     appState.remittances.unshift({
-      id: 'REM-' + Date.now(),
+      id: remId,
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
       collectorName,
       amount,
@@ -362,8 +391,9 @@ function renderTrReconcile(container) {
       <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
         <h3 class="font-bold text-base text-slate-800 border-b pb-2.5">บันทึกกระทบยอดเงินสดในลิ้นชัก &amp; สมุดบัญชีธนาคาร</h3>
         <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-xs">
-          <span>ยอดคงเหลือตามบัญชีในระบบปัจจุบัน:</span>
-          <div class="text-lg font-bold text-emerald-800 mt-0.5">${formatMoney(m.netFundBalance)} บาท</div>
+          <span>ยอดที่ควรมี (เงินสดในมือ + ธนาคาร):</span>
+          <div class="text-lg font-bold text-emerald-800 mt-0.5">${formatMoney(m.expectedBalance)} บาท</div>
+          ${m.cashOutstanding > 0 ? `<div class="text-[11px] text-emerald-700 mt-1">ยอดกองทุนรวม ${formatMoney(m.netFundBalance)} หักเงินสดค้างนำส่ง ${formatMoney(m.cashOutstanding)} บาท</div>` : ''}
         </div>
         <form id="reconcile-form" class="space-y-3 text-sm">
           <div><label class="block text-xs font-semibold mb-1">เงินสดนับได้จริงในมือ (บาท)</label><input type="number" step="0.01" id="rec-cash" required class="w-full border rounded-xl p-2.5" placeholder="0.00" /></div>
@@ -410,17 +440,17 @@ function renderTrReconcile(container) {
     const countedCash = parseFloat(document.getElementById('rec-cash').value);
     const bankBalance = parseFloat(document.getElementById('rec-bank').value);
     const note = document.getElementById('rec-note').value.trim();
-    const diff = +((countedCash + bankBalance) - m.netFundBalance).toFixed(2);
+    const diff = +((countedCash + bankBalance) - m.expectedBalance).toFixed(2);
     const now = new Date();
     await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
       reconciliation_id: 'REC-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      system_balance: String(m.netFundBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
+      system_balance: String(m.expectedBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
       diff: String(diff), note, auditor: currentUser.fullName
     }});
     appState.reconciliations.unshift({
       id: 'REC-' + Date.now(),
       date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      systemBalance: m.netFundBalance,
+      systemBalance: m.expectedBalance,
       countedCash,
       bankBalance,
       diff,

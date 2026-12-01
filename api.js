@@ -4,7 +4,7 @@
 const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
 const WATER_API_TIMEOUT_MS = 30000;
-const WATER_READ_ACTIONS = ['getAllData', 'login', 'logout', 'recordAuditLog', 'getSlip'];
+const WATER_READ_ACTIONS = ['getAllData', 'login', 'logout', 'recordAuditLog', 'getSlip', 'getPublicInfo'];
 
 let waterPending = 0;
 let waterBarTimer = null;
@@ -135,11 +135,18 @@ function waterApiRequest(action, data = {}, token = '', opts = {}) {
 
 function waterWriteActivitySince(t) { return waterWritesPending > 0 || waterLastWriteAt >= t; }
 
+/* ล็อกอิน: ขอข้อมูลทั้งหมดมาพร้อมกันในคำขอเดียว (with_data) → เร็วขึ้นหนึ่ง round-trip
+   ถ้า Apps Script เป็นเวอร์ชันเก่าที่ไม่ส่ง data กลับมา หน้าเว็บจะโหลดข้อมูลแยกเองตามปกติ */
 async function waterLogin(username, password) {
-  const result = await waterApiRequest('login', { username, password }, '', { toast: false, busyButton: false });
+  const result = await waterApiRequest('login', { username, password, with_data: true }, '', { toast: false, busyButton: false });
   if (!result.session_token || !result.user) throw new Error('API ไม่ส่งข้อมูล Session กลับมา');
   sessionStorage.setItem(WATER_SESSION_KEY, result.session_token);
-  return result.user;
+  return { user: result.user, data: result.data || null };
+}
+
+/* ชื่อหมู่บ้าน + สีธีมที่ Admin ตั้งไว้ สำหรับหน้า login (ไม่ต้องมี session) — ใช้เป็นการอุ่นเซิร์ฟเวอร์ไปในตัว */
+function waterGetPublicInfo() {
+  return waterApiRequest('getPublicInfo', {}, '', { silent: true });
 }
 
 /* โหลดข้อมูลทั้งหมด: ถ้ากำลังโหลดอยู่ ใช้ request เดิม ไม่ยิงซ้ำ */
@@ -172,7 +179,17 @@ function waterQueueAudit(payload) {
   return waterAuditQueue;
 }
 
+/* ตัดอักขระที่ใช้โจมตีแบบ XSS ออกจากข้อความที่มาจากชีต (<  >  "  `  \) ก่อนนำไปแสดงบนหน้าเว็บ
+   ชื่อ/ที่อยู่/หมายเหตุที่พิมพ์เข้ามาจึงไม่สามารถแทรก HTML หรือสคริปต์ได้ */
+function waterDeepClean(value) {
+  if (typeof value === 'string') return value.replace(/[<>"`\\]/g, '');
+  if (Array.isArray(value)) return value.map(waterDeepClean);
+  if (value && typeof value === 'object') { const out = {}; Object.keys(value).forEach((k) => { out[k] = waterDeepClean(value[k]); }); return out; }
+  return value;
+}
+
 function waterMapData(data) {
+  data = waterDeepClean(data);
   const users = (data.users || []).map(u => ({
     id: String(u.user_id || ''), userId: String(u.user_id || ''),
     username: String(u.username || u.house_no || ''),
@@ -200,7 +217,8 @@ function waterMapData(data) {
   return {
     users: users.filter(u => u.role !== 'member'), members, bills,
     village: { name: village.village_name || '', address: village.address || '',
-      phone: village.phone || '', taxId: village.tax_id || '', billFooter: village.bill_header || '' },
+      phone: village.phone || '', taxId: village.tax_id || '', billFooter: village.bill_header || '',
+      themeColor: /^#[0-9a-fA-F]{6}$/.test(village.theme_color || '') ? village.theme_color.toLowerCase() : '' },
     bank: { bankName: bank.bank_name || '', accountName: bank.account_name || '',
       accountNo: bank.account_no || '', qrUrl: bank.qr_url || '' },
     rates: { pricePerUnit: Number(rates.price_per_unit || 0), serviceFee: Number(rates.service_fee || 0),

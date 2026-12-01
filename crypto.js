@@ -172,6 +172,8 @@ function applyThemeColor(hexColor, save = true) {
   root.style.setProperty('--primary-light', `rgba(${r}, ${g}, ${b}, 0.1)`);
   root.style.setProperty('--primary-border', `rgba(${r}, ${g}, ${b}, 0.3)`);
   root.style.setProperty('--primary-text', hoverHex);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', hexColor);   // แถบสถานะ/แถบเบราว์เซอร์บนมือถือเปลี่ยนสีตามธีม
   if (save) localStorage.setItem(STORAGE_KEY_THEME, hexColor);
 }
 

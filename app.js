@@ -19,64 +19,59 @@ function escapeHtml(value) {
 }
 
 const MENU_STRUCTURE = [
+  { id: 'dashboard', label: 'ภาพรวม', memberLabel: 'หน้าหลักของฉัน', icon: 'fa-solid fa-chart-pie', type: 'single', roles: ['admin', 'treasurer', 'staff', 'member'] },
   {
-    id: 'dashboard',
-    label: 'แดชบอร์ด (ภาพรวมระบบ)',
-    icon: 'fa-solid fa-chart-pie',
-    type: 'single',
-    roles: ['admin', 'treasurer', 'staff', 'member']
-  },
-  {
-    id: 'billing',
-    label: 'ออกบิล',
-    icon: 'fa-solid fa-file-invoice-dollar',
-    type: 'group',
-    roles: ['admin', 'treasurer', 'staff', 'member'],
+    id: 'billing', label: 'บิลค่าน้ำ', icon: 'fa-solid fa-file-invoice-dollar', type: 'group', roles: ['admin', 'treasurer', 'staff', 'member'],
     children: [
-      { id: 'billing-create', label: 'จดมิเตอร์และออกบิล', roles: ['admin', 'staff'] },
-      { id: 'billing-history', label: 'ประวัติการออกบิล', roles: ['admin', 'treasurer', 'staff', 'member'] },
-      { id: 'billing-unpaid', label: 'ใบแจ้งหนี้ค้างชำระ', roles: ['admin', 'treasurer', 'staff', 'member'] }
+      { id: 'billing-create', label: 'จดมิเตอร์ / ออกบิล', icon: 'fa-solid fa-gauge-high', roles: ['admin', 'staff'] },
+      { id: 'billing-history', label: 'บิลทั้งหมด', memberLabel: 'บิลของฉัน', icon: 'fa-solid fa-file-invoice', roles: ['admin', 'treasurer', 'staff', 'member'] },
+      { id: 'billing-unpaid', label: 'บิลค้างชำระ / รับเงิน', memberLabel: 'บิลที่ต้องชำระ', icon: 'fa-solid fa-hand-holding-dollar', roles: ['admin', 'treasurer', 'staff', 'member'] }
     ]
   },
   {
-    id: 'finance',
-    label: 'การเงินและเหรัญญิก',
-    icon: 'fa-solid fa-sack-dollar',
-    type: 'group',
-    roles: ['admin', 'treasurer', 'staff'],
+    id: 'finance', label: 'การเงิน', icon: 'fa-solid fa-sack-dollar', type: 'group', roles: ['admin', 'treasurer'],
     children: [
-      { id: 'fin-overview', label: 'ภาพรวมการเงินเหรัญญิก', roles: ['admin', 'treasurer'] },
-      { id: 'fin-payers', label: 'ตรวจสอบคนจ่ายเงิน / อนุมัติสลิป', roles: ['admin', 'treasurer', 'staff'] },
-      { id: 'fin-collectors', label: 'ตรวจสอบคนรับเงิน', roles: ['admin', 'treasurer'] },
-      { id: 'fin-reconcile', label: 'บันทึกกระทบยอด', roles: ['admin', 'treasurer'] },
-      { id: 'fin-ledger', label: 'บันทึกรายรับ-รายจ่ายอื่น ๆ', roles: ['admin', 'treasurer'] }
+      { id: 'fin-overview', label: 'สรุปการเงิน', icon: 'fa-solid fa-chart-line', roles: ['admin', 'treasurer'] },
+      { id: 'fin-payers', label: 'ตรวจสลิปโอนเงิน', icon: 'fa-solid fa-receipt', roles: ['admin', 'treasurer'] },
+      { id: 'fin-collectors', label: 'เงินสดที่เก็บ / นำส่ง', icon: 'fa-solid fa-money-bill-transfer', roles: ['admin', 'treasurer'] },
+      { id: 'fin-reconcile', label: 'ปิดยอด / กระทบยอด', icon: 'fa-solid fa-scale-balanced', roles: ['admin', 'treasurer'] },
+      { id: 'fin-ledger', label: 'รายรับ-รายจ่ายอื่น', icon: 'fa-solid fa-book', roles: ['admin', 'treasurer'] }
     ]
   },
   {
-    id: 'master',
-    label: 'ข้อมูลพื้นฐาน',
-    icon: 'fa-solid fa-database',
-    type: 'group',
-    roles: ['admin', 'treasurer', 'staff'],
+    id: 'master', label: 'ข้อมูลหลัก', icon: 'fa-solid fa-database', type: 'group', roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'master-members', label: 'รายชื่อผู้ใช้น้ำ/สมาชิก', roles: ['admin', 'treasurer', 'staff'] },
-      { id: 'master-rates', label: 'จัดการอัตราค่าน้ำและ VAT', roles: ['admin'] },
-      { id: 'master-users', label: 'จัดการผู้ใช้งานและสิทธิ์', roles: ['admin'] }
+      { id: 'master-members', label: 'ลูกบ้าน / ผู้ใช้น้ำ', icon: 'fa-solid fa-users', roles: ['admin', 'treasurer', 'staff'] },
+      { id: 'master-rates', label: 'อัตราค่าน้ำ & VAT', icon: 'fa-solid fa-tags', roles: ['admin'] },
+      { id: 'master-users', label: 'บัญชีเจ้าหน้าที่ & สิทธิ์', icon: 'fa-solid fa-user-shield', roles: ['admin'] }
     ]
   },
   {
-    id: 'settings',
-    label: 'ตั้งค่าระบบ',
-    icon: 'fa-solid fa-gear',
-    type: 'group',
-    roles: ['admin'],
+    id: 'settings', label: 'ตั้งค่าระบบ', icon: 'fa-solid fa-gear', type: 'group', roles: ['admin'],
     children: [
-      { id: 'set-theme', label: 'ตั้งค่าธีมและสีเว็บไซต์', roles: ['admin'] },
-      { id: 'set-security', label: 'ตั้งค่าความปลอดภัยและการเข้ารหัส', roles: ['admin'] },
-      { id: 'set-village', label: 'ข้อมูลหมู่บ้าน/หัวบิล', roles: ['admin'] }
+      { id: 'set-theme', label: 'สีและธีม', icon: 'fa-solid fa-palette', roles: ['admin'] },
+      { id: 'set-security', label: 'ความปลอดภัย', icon: 'fa-solid fa-shield-halved', roles: ['admin'] },
+      { id: 'set-village', label: 'ข้อมูลหมู่บ้าน / หัวบิล', icon: 'fa-solid fa-house-flag', roles: ['admin'] }
     ]
   }
 ];
+
+/* ชื่อเมนูตามผู้ใช้: ลูกบ้านเห็นภาษาที่ตรงกับสิ่งที่ต้องทำ (เช่น "บิลของฉัน") */
+function menuLabel(item, role) {
+  return role === 'member' && item.memberLabel ? item.memberLabel : item.label;
+}
+function findRouteItem(routeId) {
+  for (const item of MENU_STRUCTURE) {
+    if (item.id === routeId) return item;
+    const child = item.children && item.children.find((c) => c.id === routeId);
+    if (child) return child;
+  }
+  return null;
+}
+function routeAllowed(routeId, role) {
+  const item = findRouteItem(routeId);
+  return !!item && item.type !== 'group' && item.roles.includes(role);
+}
 
 function renderSidebarMenu() {
   const nav = document.getElementById('sidebar-nav-menu');
@@ -95,7 +90,7 @@ function renderSidebarMenu() {
             isActive ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }">
           <i class="${item.icon} w-4 text-center"></i>
-          <span class="truncate">${item.label}</span>
+          <span class="truncate">${menuLabel(item, role)}</span>
         </button>
       `;
     } else if (item.type === 'group') {
@@ -112,7 +107,7 @@ function renderSidebarMenu() {
             }">
             <span class="flex items-center gap-3 truncate">
               <i class="${item.icon} w-4 text-center ${isChildActive ? 'text-theme-primary' : 'text-slate-400'}"></i>
-              <span class="truncate">${item.label}</span>
+              <span class="truncate">${menuLabel(item, role)}</span>
             </span>
             <i id="chev-${item.id}" class="fa-solid fa-chevron-down text-[11px] text-slate-400 chevron-icon ${isOpen ? 'rotated' : ''}"></i>
           </button>
@@ -128,7 +123,7 @@ function renderSidebarMenu() {
                         : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                     }">
                     <span class="w-1.5 h-1.5 rounded-full ${subActive ? 'bg-white' : 'bg-slate-600'}"></span>
-                    <span class="truncate">${sub.label}</span>
+                    <span class="truncate">${menuLabel(sub, role)}</span>
                   </button>
                 `;
               })
@@ -165,14 +160,19 @@ function toggleMobileSidebar(show) {
   document.body.classList.toggle('no-scroll', !!show && window.matchMedia('(max-width: 1023px)').matches);
 }
 
-function navigateTo(routeId, force = false) {
-  const route = MENU_STRUCTURE.find(item => item.id === routeId || item.children?.some(child => child.id === routeId));
-  const routeItem = route?.id === routeId ? route : route?.children?.find(child => child.id === routeId);
-  if (!routeItem || !routeItem.roles.includes(currentUser?.role)) {
+function syncHistory(routeId, replace = false) {
+  const hash = '#' + routeId;
+  if (!replace && location.hash === hash) return;
+  try { history[replace ? 'replaceState' : 'pushState']({ route: routeId }, '', hash); } catch (e) { /* บางสภาพแวดล้อมไม่รองรับ */ }
+}
+
+function navigateTo(routeId, force = false, fromHistory = false) {
+  if (!currentUser || !routeAllowed(routeId, currentUser.role)) {
     showToast('บัญชีนี้ไม่มีสิทธิ์เข้าถึงเมนูดังกล่าว', 'error');
     return;
   }
   toggleMobileSidebar(false);
+  if (typeof closeMoreSheet === 'function') closeMoreSheet();
   resetSessionTimer();
   // กดเมนูหน้าเดิมซ้ำ: ไม่ต้องวาดหน้าใหม่ (ไม่กะพริบ ไม่ล้างฟอร์มที่กรอกอยู่) แค่เลื่อนขึ้นบน
   if (!force && routeId === renderedRoute) {
@@ -180,30 +180,42 @@ function navigateTo(routeId, force = false) {
     return;
   }
   activeRoute = routeId;
+  if (!fromHistory) syncHistory(routeId);
   updateTopHeader(routeId);
   renderSidebarMenu();
+  if (typeof renderBottomNav === 'function') renderBottomNav();
   renderWorkspaceView(routeId);
   window.scrollTo(0, 0);
   refreshIfStale(60000);
 }
 
+/* ปุ่ม Back ของ Android / ท่าปัดกลับของ iOS: ย้อนไปเมนูก่อนหน้า แทนที่จะออกจากเว็บ */
+window.addEventListener('popstate', () => {
+  if (!currentUser) return;
+  closeModal();
+  if (typeof closeMoreSheet === 'function') closeMoreSheet();
+  const id = location.hash.slice(1);
+  const target = routeAllowed(id, currentUser.role) ? id : defaultRouteFor(currentUser.role);
+  navigateTo(target, true, true);
+});
+
 function updateTopHeader(routeId) {
   const titleEl = document.getElementById('top-page-title');
   const breadEl = document.getElementById('top-breadcrumb');
   let groupLabel = 'หน้าหลัก';
-  let pageLabel = 'แดชบอร์ด (ภาพรวมระบบ)';
+  let pageLabel = 'ภาพรวม';
 
   for (const item of MENU_STRUCTURE) {
     if (item.id === routeId) {
       groupLabel = 'หน้าหลัก';
-      pageLabel = item.label;
+      pageLabel = menuLabel(item, currentUser.role);
       break;
     }
     if (item.children) {
       const found = item.children.find((c) => c.id === routeId);
       if (found) {
-        groupLabel = item.label;
-        pageLabel = found.label;
+        groupLabel = menuLabel(item, currentUser.role);
+        pageLabel = menuLabel(found, currentUser.role);
         openMenuGroups[item.id] = true;
         break;
       }
@@ -270,9 +282,9 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
   loginInFlight = true;
   setLoginBusy(true);
-  let rawUser;
+  let rawUser, firstData = null;
   try {
-    rawUser = await waterLogin(uname, pwd);
+    ({ user: rawUser, data: firstData } = await waterLogin(uname, pwd));
   } catch (error) {
     loginInFlight = false;
     setLoginBusy(false);
@@ -300,12 +312,20 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   currentUser = user;
   saveEncryptedSession(user).catch(() => {});
   passInput.value = '';
-  appState = null;
-  dataStatus = 'loading';
+  appState = firstData ? waterMapData(firstData) : null;      // ได้ข้อมูลมาพร้อมล็อกอินแล้ว → เปิดหน้าจริงได้ทันที ไม่ต้องรอโหลดอีกรอบ
+  dataStatus = appState ? 'ready' : 'loading';
+  lastDataAt = appState ? Date.now() : 0;
   loginInFlight = false;
   enterApplication();
-  loadAppData();
+  if (!appState) loadAppData();
 });
+
+/* หน้า login: ดึงสีธีมที่ Admin ตั้งไว้ (ทุกคนเห็นสีเดียวกันตั้งแต่ก่อนล็อกอิน) และเป็นการอุ่น Apps Script ไปในตัว */
+function loadPublicBranding() {
+  waterGetPublicInfo().then((info) => {
+    if (/^#[0-9a-fA-F]{6}$/.test(info.theme_color || '')) applyThemeColor(info.theme_color.toLowerCase(), true);
+  }).catch(() => {});
+}
 
 function defaultRouteFor(role) {
   if (role === 'staff') return 'billing-create';
@@ -323,12 +343,17 @@ function enterApplication() {
   document.getElementById('sidebar-user-name').innerText = currentUser.fullName;
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
+  document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
 
   const btnBill = document.getElementById('quick-btn-billing');
   btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
 
   startSessionTimer();
-  navigateTo(defaultRouteFor(currentUser.role), true);
+  if (appState) applyDataToShell();
+  const fromHash = location.hash.slice(1);
+  const first = routeAllowed(fromHash, currentUser.role) ? fromHash : defaultRouteFor(currentUser.role);
+  syncHistory(first, true);
+  navigateTo(first, true, true);
 }
 
 /* =========================================================================
@@ -344,6 +369,9 @@ function setRefreshing(on) {
 function applyDataToShell() {
   const village = document.getElementById('sidebar-village-name');
   if (village) village.innerText = appState.village.name || 'ประปาหมู่บ้าน';
+  const serverTheme = appState.village.themeColor;
+  if (serverTheme && serverTheme !== (localStorage.getItem(STORAGE_KEY_THEME) || '').toLowerCase()) applyThemeColor(serverTheme, true);
+  if (typeof renderBottomNav === 'function') renderBottomNav();
   const stamp = document.getElementById('last-updated');
   if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 }
@@ -379,6 +407,9 @@ function loadAppData({ manual = false } = {}) {
         const y = window.scrollY;
         renderWorkspaceView(activeRoute);
         if (background) window.scrollTo(0, y);
+      } else if (changed && background && activeRoute === 'billing-create' && document.getElementById('create-bill-form')) {
+        // หน้าจดมิเตอร์: อัปเดตรายการ "รอจด/ออกแล้ว" จากเครื่องอื่นโดยไม่ล้างตัวเลขที่กำลังกรอก
+        paintBillingCycle(false);
       }
       if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
     })
@@ -449,11 +480,14 @@ function lockSessionNow(reason = false) {
   renderedRoute = null;
   activeRoute = 'dashboard';
   saveEncryptedSession(null);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
   toggleMobileSidebar(false);
+  if (typeof closeMoreSheet === 'function') closeMoreSheet();
   closeModal();
   destroyActiveCharts();
   document.getElementById('workspace-content').innerHTML = '';   // ไม่ทิ้งข้อมูลค้างบนจอเครื่องที่ใช้ร่วมกัน
   document.getElementById('login-password').value = '';
+  const bn = document.getElementById('bottom-nav'); if (bn) { bn.hidden = true; bn.innerHTML = ''; }
   clearLoginError();
   showLoginScreen();
   if (reason === 'expired') {
@@ -548,306 +582,6 @@ function renderWorkspaceView(routeId) {
   }
 }
 
-function renderDashboardView(container) {
-  const bills = getVisibleBills();
-  const paidBills = bills.filter((b) => b.status === 'ชำระแล้ว');
-  const unpaidBills = bills.filter((b) => b.status !== 'ชำระแล้ว');
-  const totalPaid = paidBills.reduce((s, b) => s + Number(b.totalAmount), 0);
-  const totalUnpaid = unpaidBills.reduce((s, b) => s + Number(b.totalAmount), 0);
-  const totalUnits = bills.reduce((s, b) => s + Number(b.units), 0);
-
-  container.innerHTML = `
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <div class="flex items-center justify-between text-slate-500 text-xs">
-          <span>รายรับค่าน้ำที่ชำระแล้ว</span>
-          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-circle-check"></i></span>
-        </div>
-        <div class="text-xl sm:text-2xl font-bold text-emerald-600 mt-2">${formatMoney(totalPaid)} ฿</div>
-        <div class="text-[11px] text-slate-400 mt-1">จำนวน ${paidBills.length} รายการ</div>
-      </div>
-
-      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <div class="flex items-center justify-between text-slate-500 text-xs">
-          <span>ยอดค้างชำระ / รอตรวจ</span>
-          <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-clock"></i></span>
-        </div>
-        <div class="text-xl sm:text-2xl font-bold text-amber-600 mt-2">${formatMoney(totalUnpaid)} ฿</div>
-        <div class="text-[11px] text-slate-400 mt-1">จำนวน ${unpaidBills.length} รายการ</div>
-      </div>
-
-      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <div class="flex items-center justify-between text-slate-500 text-xs">
-          <span>ปริมาณน้ำใช้รวม</span>
-          <span class="w-8 h-8 rounded-lg bg-theme-light text-theme-primary flex items-center justify-center"><i class="fa-solid fa-water"></i></span>
-        </div>
-        <div class="text-xl sm:text-2xl font-bold text-slate-800 mt-2">${totalUnits.toLocaleString()} <span class="text-xs font-normal text-slate-500">หน่วย</span></div>
-        <div class="text-[11px] text-slate-400 mt-1">อัตรา ${appState.rates.pricePerUnit} บาท/หน่วย</div>
-      </div>
-
-      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <div class="flex items-center justify-between text-slate-500 text-xs">
-          <span>${currentUser.role === 'member' ? 'เลขมิเตอร์ล่าสุด' : 'สมาชิกผู้ใช้น้ำทั้งหมด'}</span>
-          <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-house"></i></span>
-        </div>
-        <div class="text-xl sm:text-2xl font-bold text-indigo-600 mt-2">
-          ${currentUser.role === 'member'
-            ? (appState.members.find((m) => m.houseNo === currentUser.houseNo)?.lastMeter || 0)
-            : appState.members.length + ' หลัง'}
-        </div>
-        <div class="text-[11px] text-slate-400 mt-1">สถานะระบบปกติ</div>
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <h3 class="font-bold text-sm text-slate-800 mb-3 flex items-center gap-2">
-          <i class="fa-solid fa-chart-column text-theme-primary"></i>
-          <span>สรุปยอดรายรับค่าน้ำแยกตามรอบบิล</span>
-        </h3>
-        <canvas id="dashChartRevenue" height="170"></canvas>
-      </div>
-
-      <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <h3 class="font-bold text-sm text-slate-800 mb-3 flex items-center gap-2">
-          <i class="fa-solid fa-droplet text-cyan-600"></i>
-          <span>สัดส่วนสถานะการชำระเงิน</span>
-        </h3>
-        <div class="max-w-[260px] mx-auto">
-          <canvas id="dashChartStatus" height="170"></canvas>
-        </div>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-sm text-slate-800">รายการบิลค่าน้ำล่าสุด</h3>
-        <button onclick="navigateTo('billing-history')" class="text-xs text-theme-primary font-semibold hover:underline">ดูทั้งหมด →</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 text-slate-600 border-b">
-              <th class="p-3">รอบบิล</th>
-              <th class="p-3">บ้านเลขที่</th>
-              <th class="p-3">ชื่อผู้ใช้น้ำ</th>
-              <th class="p-3 text-right">หน่วยใช้</th>
-              <th class="p-3 text-right">ยอดรวม</th>
-              <th class="p-3">สถานะ</th>
-              <th class="p-3 text-center">จัดการ</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${bills.slice(0, 6).map((b) => renderBillTableRow(b)).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-
-  const months = [...new Set(bills.map((b) => b.billingMonth))];
-  const paidByMonth = months.map((m) => bills.filter((b) => b.billingMonth === m && b.status === 'ชำระแล้ว').reduce((s, b) => s + b.totalAmount, 0));
-  const unpaidByMonth = months.map((m) => bills.filter((b) => b.billingMonth === m && b.status !== 'ชำระแล้ว').reduce((s, b) => s + b.totalAmount, 0));
-
-  const c1 = new Chart(document.getElementById('dashChartRevenue'), {
-    type: 'bar',
-    data: {
-      labels: months,
-      datasets: [
-        { label: 'ชำระแล้ว (บาท)', data: paidByMonth, backgroundColor: '#10b981', borderRadius: 6 },
-        { label: 'ค้างชำระ/รอตรวจ (บาท)', data: unpaidByMonth, backgroundColor: '#f59e0b', borderRadius: 6 }
-      ]
-    },
-    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
-  });
-
-  const pendingCount = bills.filter((b) => b.status === 'รอตรวจสอบ').length;
-  const unpaidOnlyCount = bills.filter((b) => b.status === 'รอชำระเงิน').length;
-  const c2 = new Chart(document.getElementById('dashChartStatus'), {
-    type: 'doughnut',
-    data: {
-      labels: ['ชำระแล้ว', 'รอตรวจสอบสลิป', 'รอชำระเงิน'],
-      datasets: [{
-        data: [paidBills.length, pendingCount, unpaidOnlyCount],
-        backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'],
-        borderWidth: 0
-      }]
-    },
-    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
-  });
-
-  activeCharts.push(c1, c2);
-}
-
-function renderBillingCreateView(container) {
-  container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-5 bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-        <div class="border-b pb-3">
-          <h2 class="font-bold text-base text-slate-800 flex items-center gap-2">
-            <i class="fa-solid fa-gauge-high text-theme-primary"></i>
-            <span>บันทึกเลขมิเตอร์และคำนวณบิล</span>
-          </h2>
-          <p class="text-xs text-slate-500 mt-0.5">เลือกบ้านเลขที่และกรอกเลขมิเตอร์ปัจจุบัน ระบบจะคำนวณค่าน้ำและ VAT อัตโนมัติ</p>
-        </div>
-
-        <form id="create-bill-form" class="space-y-3.5 text-sm">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">เลือกบ้านเลขที่ผู้ใช้น้ำ *</label>
-            <select id="bill-member-select" onchange="onSelectMemberForBill()" required class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
-              <option value="">-- กรุณาเลือกบ้านเลขที่ --</option>
-              ${appState.members.map((m) => `<option value="${m.id}">${m.houseNo} - ${m.fullName} (มิเตอร์เดิม: ${m.lastMeter})</option>`).join('')}
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">รอบบิล (เดือน)</label>
-              <select id="bill-month" class="w-full border border-slate-300 rounded-xl p-2.5">
-                <option value="11">พฤศจิกายน (11)</option>
-                <option value="12" selected>ธันวาคม (12)</option>
-                <option value="01">มกราคม (01)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">ปี (พ.ศ.)</label>
-              <input type="number" id="bill-year" value="2569" required class="w-full border border-slate-300 rounded-xl p-2.5" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2.5">
-            <div>
-              <label class="block text-[11px] font-medium text-slate-500 mb-1">มิเตอร์ครั้งก่อน</label>
-              <input type="number" id="bill-prev" readonly class="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 font-mono text-slate-600" value="0" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-theme-primary mb-1">มิเตอร์ครั้งนี้ *</label>
-              <input type="number" id="bill-curr" oninput="recalcNewBill()" required class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" /><input id="meter-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="readMeterFromCamera(this)"><label for="meter-camera-input" class="mt-2 block w-full cursor-pointer text-center border border-blue-200 bg-blue-50 text-blue-700 rounded-lg px-3 py-2 text-xs font-semibold"><i class="fa-solid fa-camera mr-1"></i> ถ่ายภาพมิเตอร์เพื่ออ่านเลขอัตโนมัติ</label>
-            </div>
-            <div>
-              <label class="block text-[11px] font-medium text-slate-500 mb-1">หน่วยที่ใช้</label>
-              <input type="number" id="bill-units" readonly class="w-full border border-slate-200 rounded-xl p-2.5 bg-theme-light font-mono font-bold text-theme-primary" value="0" />
-            </div>
-          </div>
-
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
-            <div class="flex justify-between text-slate-600">
-              <span>ค่าน้ำ (${appState.rates.pricePerUnit} บ./หน่วย):</span>
-              <span id="calc-water" class="font-semibold">0.00 บาท</span>
-            </div>
-            <div class="flex justify-between text-slate-600">
-              <span>ค่าบริการ + ค่ารักษามิเตอร์:</span>
-              <span class="font-semibold">${formatMoney(Number(appState.rates.serviceFee) + Number(appState.rates.meterFee))} บาท</span>
-            </div>
-            <div class="flex justify-between text-slate-600">
-              <span>ภาษีมูลค่าเพิ่ม VAT (${appState.rates.vatPercent}%):</span>
-              <span id="calc-vat" class="font-semibold">0.00 บาท</span>
-            </div>
-            <div class="flex justify-between text-base font-bold text-theme-primary pt-2 border-t border-slate-200">
-              <span>ยอดชำระสุทธิ:</span>
-              <span id="calc-total">0.00 บาท</span>
-            </div>
-          </div>
-
-          <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-paper-plane"></i>
-            <span>บันทึกและออกบิลค่าน้ำ</span>
-          </button>
-        </form>
-      </div>
-
-      <div class="lg:col-span-7 bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <h3 class="font-bold text-base text-slate-800 mb-3">รายการบิลที่ออกล่าสุด</h3>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="bg-slate-50 border-b text-slate-600">
-                <th class="p-3">เลขที่บิล</th>
-                <th class="p-3">บ้านเลขที่</th>
-                <th class="p-3">มิเตอร์</th>
-                <th class="p-3 text-right">หน่วย</th>
-                <th class="p-3 text-right">ยอดรวม</th>
-                <th class="p-3">ผู้ออกบิล</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${appState.bills.slice(0, 8).map((b) => `
-                <tr class="hover:bg-slate-50">
-                  <td class="p-3 font-mono text-xs font-semibold text-theme-primary">${b.billId}</td>
-                  <td class="p-3 font-bold">${b.houseNo}</td>
-                  <td class="p-3 text-xs text-slate-500">${b.prevMeter} → ${b.currMeter}</td>
-                  <td class="p-3 text-right font-semibold">${b.units}</td>
-                  <td class="p-3 text-right font-bold">${formatMoney(b.totalAmount)}</td>
-                  <td class="p-3 text-xs text-slate-500">${b.issuedBy}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('create-bill-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const memId = document.getElementById('bill-member-select').value;
-    const member = appState.members.find((m) => m.id === memId);
-    if (!member) return;
-
-    const prev = Number(document.getElementById('bill-prev').value);
-    const curr = Number(document.getElementById('bill-curr').value);
-    if (curr < prev) {
-      showToast('เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน', 'error');
-      return;
-    }
-
-    const calc = recalcNewBill();
-    const billingMonth = `${document.getElementById('bill-month').value}/${document.getElementById('bill-year').value}`;
-    const newBill = {
-      billId: `BILL-${document.getElementById('bill-year').value}${document.getElementById('bill-month').value}-${Date.now()}`,
-      billingMonth,
-      houseNo: member.houseNo,
-      memberName: member.fullName,
-      prevMeter: prev,
-      currMeter: curr,
-      units: calc.units,
-      waterCost: calc.waterCost,
-      serviceFee: calc.serviceFee,
-      vat: calc.vat,
-      totalAmount: calc.totalAmount,
-      status: 'รอชำระเงิน',
-      paymentMethod: '',
-      paidDate: '',
-      issuedBy: currentUser.fullName,
-      collectedBy: '',
-      verifiedBy: '',
-      slipRef: ''
-    };
-
-    await waterApiRequest('saveBill', { data: {
-      bill_id: newBill.billId, billing_month: newBill.billingMonth, house_no: newBill.houseNo,
-      user_id: member.userId || member.id, full_name: member.fullName, prev_meter: prev,
-      curr_meter: curr, units: calc.units, water_cost: calc.waterCost,
-      service_fee: Number(appState.rates.serviceFee || 0), meter_fee: Number(appState.rates.meterFee || 0),
-      vat: calc.vat, total_amount: calc.totalAmount, status: 'รอชำระเงิน',
-      slip_url: '', paid_date: '', created_by: currentUser.fullName
-    }});
-    member.lastMeter = curr;
-    appState.bills.unshift(newBill);
-    await recordAuditLog('ออกบิลค่าน้ำใหม่', `เลขที่ ${newBill.billId} บ้าน ${member.houseNo} ยอด ${formatMoney(calc.totalAmount)} บาท`);
-    showToast(`ออกบิล ${newBill.billId} สำเร็จ`, 'success');
-    renderBillingCreateView(container);
-  });
-}
-
-function onSelectMemberForBill() {
-  const memId = document.getElementById('bill-member-select').value;
-  const member = appState.members.find((m) => m.id === memId);
-  document.getElementById('bill-prev').value = member ? member.lastMeter : 0;
-  document.getElementById('bill-curr').value = '';
-  recalcNewBill();
-}
-
 async function readMeterFromCamera(input){
  const file=input.files&&input.files[0];if(!file)return;
  if(!window.Tesseract||typeof window.Tesseract.recognize!=='function'){showToast('ยังโหลดระบบอ่านตัวเลขจากภาพไม่สำเร็จ กรุณากรอกเลขมิเตอร์ด้วยตนเอง','error');input.value='';return;}
@@ -882,61 +616,6 @@ function recalcNewBill() {
   return { units, waterCost, serviceFee, vat, totalAmount };
 }
 
-function renderBillingListView(container, onlyUnpaid = false) {
-  let bills = getVisibleBills();
-  if (onlyUnpaid) bills = bills.filter((b) => b.status !== 'ชำระแล้ว');
-
-  container.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-bold text-base text-slate-800">${onlyUnpaid ? 'รายการใบแจ้งหนี้ค้างชำระ' : 'ประวัติการออกบิลค่าน้ำทั้งหมด'}</h2>
-          <p class="text-xs text-slate-500">พบทั้งหมด ${bills.length} รายการ</p>
-        </div>
-        <input type="text" id="search-bill-input" oninput="filterBillRows(${onlyUnpaid})" placeholder="🔍 ค้นหาบ้านเลขที่ / ชื่อ / เลขที่บิล..." class="border border-slate-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm w-full sm:w-64" />
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="bg-slate-50 text-slate-600 border-b">
-              <th class="p-3">เลขที่บิล / รอบบิล</th>
-              <th class="p-3">บ้านเลขที่</th>
-              <th class="p-3">ชื่อผู้ใช้น้ำ</th>
-              <th class="p-3 text-right">หน่วย</th>
-              <th class="p-3 text-right">ยอดรวม</th>
-              <th class="p-3">สถานะ</th>
-              <th class="p-3 text-center">จัดการ</th>
-            </tr>
-          </thead>
-          <tbody id="bill-list-tbody" class="divide-y divide-slate-100">
-            ${bills.map((b) => renderBillTableRow(b)).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-function filterBillRows(onlyUnpaid) {
-  const kw = document.getElementById('search-bill-input').value.toLowerCase();
-  let bills = getVisibleBills();
-  if (onlyUnpaid) bills = bills.filter((b) => b.status !== 'ชำระแล้ว');
-  bills = bills.filter((b) =>
-    b.billId.toLowerCase().includes(kw) ||
-    b.houseNo.toLowerCase().includes(kw) ||
-    b.memberName.toLowerCase().includes(kw)
-  );
-  document.getElementById('bill-list-tbody').innerHTML = bills.map((b) => renderBillTableRow(b)).join('');
-}
-
-function renderBillTableRow(b) {
- const badge=b.status==='ชำระแล้ว'?'bg-emerald-100 text-emerald-700':b.status==='รอตรวจสอบ'?'bg-blue-100 text-blue-700':'bg-amber-100 text-amber-700';
- const admin=currentUser.role==='admin';
- let actions='<button onclick="openReceiptModal(\''+b.billId+'\')" class="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs">ใบเสร็จ</button>';
- if(b.status==='รอชำระเงิน'&&currentUser.role==='member') actions+='<button onclick="openMemberPayModal(\''+b.billId+'\')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">ชำระเงิน</button>';
- if(admin) actions+='<button onclick="openEditBillModal(\''+b.billId+'\')" class="bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs">แก้ไข</button><button onclick="deleteBillRecord(\''+b.billId+'\')" class="bg-red-50 text-red-700 px-2.5 py-1.5 rounded-lg text-xs">ลบ</button>';
- return '<tr class="hover:bg-slate-50"><td class="p-3"><div class="font-mono text-xs font-bold">'+b.billId+'</div><div class="text-[11px] text-slate-400">รอบ '+b.billingMonth+'</div></td><td class="p-3 font-bold text-theme-primary">'+b.houseNo+'</td><td class="p-3">'+b.memberName+'</td><td class="p-3 text-right">'+b.units+'</td><td class="p-3 text-right font-bold">'+formatMoney(b.totalAmount)+' ฿</td><td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-semibold '+badge+'">'+b.status+'</span></td><td class="p-3 text-center whitespace-nowrap space-x-1">'+actions+'</td></tr>';
-}
 function openEditBillModal(billId){
  if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบิลได้','error');
  const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
@@ -947,17 +626,19 @@ function openEditBillModal(billId){
   if(curr<b.prevMeter)return showToast('เลขมิเตอร์ต้องไม่น้อยกว่าครั้งก่อน','error');
   const units=curr-b.prevMeter,waterCost=units*Number(appState.rates.pricePerUnit||0),serviceFee=Number(b.serviceFee||0)+Number(b.meterFee||0),vat=(waterCost+serviceFee)*Number(appState.rates.vatPercent||0)/100,total=waterCost+serviceFee+vat;
   await waterApiRequest('saveBill',{data:{bill_id:b.billId,billing_month:b.billingMonth,house_no:b.houseNo,user_id:b.userId,full_name:b.memberName,prev_meter:b.prevMeter,curr_meter:curr,units,water_cost:waterCost,service_fee:b.serviceFee||0,meter_fee:b.meterFee||0,vat,total_amount:total,status,slip_url:b.slipUrl||'',paid_date:b.paidDate||'',created_by:b.issuedBy||b.createdBy||currentUser.fullName,payment_method:b.paymentMethod||'',verified_by:b.verifiedBy||'',collected_by:b.collectedBy||'',slip_ref:b.slipRef||''}});
+  const oldCurr=b.currMeter;
   Object.assign(b,{currMeter:curr,units,waterCost,vat,totalAmount:total,status});
-  const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m&&curr>=m.lastMeter)m.lastMeter=curr;
+  const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m&&Number(m.lastMeter)===Number(oldCurr))m.lastMeter=curr;
   await recordAuditLog('แก้ไขใบแจ้งหนี้',b.billId);closeModal();showToast('แก้ไขใบแจ้งหนี้แล้ว','success');renderWorkspaceView(activeRoute);
  });
 }
 async function deleteBillRecord(billId){
  if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบิลได้','error');
  const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
- if(!confirm('ยืนยันลบใบแจ้งหนี้ '+billId+'? การลบไม่สามารถย้อนกลับได้'))return;
- await waterApiRequest('deleteBill',{id:billId});appState.bills=appState.bills.filter(x=>x.billId!==billId);
- await recordAuditLog('ลบใบแจ้งหนี้',billId);showToast('ลบใบแจ้งหนี้เรียบร้อยแล้ว','success');renderWorkspaceView(activeRoute);
+ if(!confirm('ยืนยันลบใบแจ้งหนี้ '+billId+' (บ้าน '+b.houseNo+' รอบ '+b.billingMonth+')?\nเลขมิเตอร์จะย้อนกลับ และบ้านนี้จะกลับไปอยู่ในรายการรอออกบิลของรอบนั้น'))return;
+ const del=await waterApiRequest('deleteBill',{id:billId});appState.bills=appState.bills.filter(x=>x.billId!==billId);
+ if(del&&del.meter_rolled_back){const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m)m.lastMeter=Number(del.last_meter);}
+ await recordAuditLog('ลบใบแจ้งหนี้',billId);showToast('ลบใบแจ้งหนี้แล้ว บ้านเลขที่ '+b.houseNo+' กลับไปอยู่ในรายการรอออกบิลของรอบ '+b.billingMonth,'success');renderWorkspaceView(activeRoute);
 }
 function renderPayerVerificationView(container) {
   const pendingBills = appState.bills.filter((b) => b.status === 'รอตรวจสอบ');
@@ -1260,7 +941,7 @@ function renderMembersMasterView(container) {
           <thead><tr class="bg-slate-50 border-b text-slate-600">
             <th class="p-3">บ้านเลขที่</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">เบอร์โทรศัพท์</th>
             <th class="p-3">เลขมิเตอร์เริ่มต้น</th><th class="p-3 text-right">เลขมิเตอร์ล่าสุด</th>
-            <th class="p-3">รีเซ็ตรหัสผ่าน</th>${canEdit ? '<th class="p-3">จัดการ</th>' : ''}
+            ${canEdit ? '<th class="p-3">รีเซ็ตรหัสผ่าน</th><th class="p-3">จัดการ</th>' : ''}
           </tr></thead>
           <tbody id="member-table-body" class="divide-y divide-slate-100">${appState.members.map(renderMemberRow).join('')}</tbody>
         </table>
@@ -1268,9 +949,9 @@ function renderMembersMasterView(container) {
     </section>`;
 }
 function renderMemberRow(m) {
- const reset=currentUser.role==='admin'?'<button onclick="openResetUserPasswordModal(\''+m.id+'\',\''+String(m.fullName).replace(/'/g,'&#39;')+'\')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button>':'-';
+ const reset=currentUser.role==='admin'?'<button onclick="openResetUserPasswordModal(\''+m.id+'\',\''+String(m.fullName).replace(/'/g,'&#39;')+'\')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">รีเซ็ตรหัสผ่าน</button>':'';
  const manage=currentUser.role==='admin'?'<td class="p-3 whitespace-nowrap"><button onclick="openMemberModal(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs">แก้ไข</button> <button onclick="deleteMemberAccount(\''+m.id+'\')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs">ลบ</button></td>':'';
- return '<tr class="hover:bg-slate-50"><td class="p-3 font-bold text-theme-primary">'+m.houseNo+'</td><td class="p-3 font-medium">'+m.fullName+'</td><td class="p-3">'+(m.phone||'-')+'</td><td class="p-3 font-mono">'+(m.meterNo||'-')+'</td><td class="p-3 text-right font-mono font-bold">'+m.lastMeter+'</td><td class="p-3">'+reset+'</td>'+manage+'</tr>';
+ return '<tr class="hover:bg-slate-50"><td class="p-3 font-bold text-theme-primary">'+escapeHtml(m.houseNo)+'</td><td class="p-3 font-medium">'+escapeHtml(m.fullName)+'</td><td class="p-3">'+escapeHtml(m.phone||'-')+'</td><td class="p-3 font-mono">'+escapeHtml(m.meterNo||'-')+'</td><td class="p-3 text-right font-mono font-bold">'+escapeHtml(m.lastMeter)+'</td>'+(currentUser.role==='admin'?'<td class="p-3">'+reset+'</td>':'')+manage+'</tr>';
 }
 function filterMemberRows() {
  const q=(document.getElementById('member-search')?.value||'').trim().toLowerCase();
@@ -1430,6 +1111,7 @@ async function deleteSystemUser(id){
  await recordAuditLog('ลบบัญชีผู้ใช้งาน',user.username);showToast('ลบบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
 }
 function openResetUserPasswordModal(userId, fullName) {
+  if (currentUser?.role !== 'admin') { showToast('เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่รีเซ็ตรหัสผ่านได้', 'error'); return; }
   openModal(`
     <div class="p-6 space-y-4">
       <div class="flex justify-between items-center border-b pb-3">
@@ -1459,66 +1141,6 @@ function openResetUserPasswordModal(userId, fullName) {
       showToast('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
     }
   });
-}
-
-function renderThemeSettingsView(container) {
-  const currentHex = localStorage.getItem(STORAGE_KEY_THEME) || '#1d4ed8';
-  container.innerHTML = `
-    <div class="max-w-2xl bg-white p-6 rounded-2xl shadow-xs border border-slate-200/80 space-y-6">
-      <div class="border-b pb-3">
-        <h2 class="font-bold text-base text-slate-800 flex items-center gap-2">
-          <i class="fa-solid fa-palette text-theme-primary"></i>
-          <span>ตั้งค่าธีมและสีหลักของเว็บไซต์ (Theme Customizer)</span>
-        </h2>
-        <p class="text-xs text-slate-500 mt-0.5">เลือกชุดสีมาตรฐานหรือกำหนดรหัสสี Hex ด้วยตนเอง ระบบจะเปลี่ยนสีแถบเมนู ปุ่ม และไฮไลต์ทันทีแบบ Real-time</p>
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-3">1. เลือกโทนสีแนะนำ (Presets)</label>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          ${THEME_PRESETS.map((p) => `
-            <button type="button" onclick="handleThemeChange('${p.hex}')"
-              class="flex items-center justify-between p-3 rounded-xl border ${currentHex.toLowerCase() === p.hex.toLowerCase() ? 'border-theme-primary bg-theme-light' : 'border-slate-200 hover:bg-slate-50'} transition text-left">
-              <div class="flex items-center gap-3">
-                <span class="w-8 h-8 rounded-lg shadow-inner shrink-0" style="background-color: ${p.hex};"></span>
-                <div>
-                  <div class="text-xs font-bold text-slate-800">${p.name}</div>
-                  <div class="text-[11px] font-mono text-slate-400">${p.hex}</div>
-                </div>
-              </div>
-              ${currentHex.toLowerCase() === p.hex.toLowerCase() ? '<i class="fa-solid fa-circle-check text-theme-primary"></i>' : ''}
-            </button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="pt-4 border-t border-slate-100">
-        <label class="block text-xs font-bold text-slate-700 mb-2">2. เลือกสีอิสระ (Custom Hex Color Picker)</label>
-        <div class="flex flex-wrap items-center gap-3">
-          <input type="color" id="custom-color-picker" value="${currentHex}" oninput="handleThemeChange(this.value)"
-            class="w-14 h-12 rounded-xl border border-slate-300 cursor-pointer p-1 bg-white" />
-          <input type="text" id="custom-color-hex" value="${currentHex}" maxlength="7"
-            class="border border-slate-300 rounded-xl px-3.5 py-2.5 font-mono text-sm uppercase w-32" />
-          <button type="button" onclick="handleThemeChange(document.getElementById('custom-color-hex').value)"
-            class="bg-theme-primary hover:bg-theme-primary-hover text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow">
-            นำไปใช้และบันทึก
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-async function handleThemeChange(hex) {
-  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) {
-    showToast('กรุณากรอกรหัสสี Hex ให้ถูกต้อง เช่น #1d4ed8', 'error');
-    return;
-  }
-  applyThemeColor(hex, true);
-  renderSidebarMenu();
-  await recordAuditLog('เปลี่ยนสีธีมเว็บไซต์', `เปลี่ยนสีหลักเป็น ${hex}`);
-  renderThemeSettingsView(document.getElementById('workspace-content'));
-  showToast(`อัปเดตสีธีมเว็บไซต์เป็น ${hex} เรียบร้อยแล้ว`, 'success');
 }
 
 function renderSecuritySettingsView(container) {
@@ -1718,70 +1340,6 @@ function openReceiptModal(billId) {
   `);
 }
 
-function openMemberPayModal(billId) {
-  const b = appState.bills.find((x) => x.billId === billId);
-  if (!b) return;
-
-  openModal(`
-    <div class="p-6 space-y-4">
-      <div class="flex justify-between items-center border-b pb-3">
-        <h3 class="font-bold text-base">บันทึก / แจ้งชำระเงินค่าน้ำ (${b.billId})</h3>
-        <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="bg-theme-light border border-theme-light p-3.5 rounded-xl text-xs space-y-1">
-        <p class="font-bold text-theme-primary">${appState.bank.bankName}</p>
-        <p>เลขบัญชี: <b>${appState.bank.accountNo}</b> (${appState.bank.accountName})</p>
-        <p class="text-sm font-bold text-slate-900 pt-1">ยอดที่ต้องชำระ: ${formatMoney(b.totalAmount)} บาท</p>
-      </div>
-      <form id="pay-submit-form" class="space-y-3 text-sm">
-        <div>
-          <label class="block text-xs font-semibold mb-1">ช่องทางการชำระเงิน</label>
-          <select id="pay-method-sel" class="w-full border rounded-xl p-2.5">
-            <option value="โอนเงิน">โอนเงินผ่านธนาคาร (ส่งให้เหรัญญิกตรวจสอบ)</option>
-            ${['admin', 'staff', 'treasurer'].includes(currentUser.role) ? '<option value="เงินสด">รับชำระด้วยเงินสดหน้างาน</option>' : ''}
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold mb-1">เลขที่อ้างอิงสลิป / หมายเหตุ</label>
-          <input type="text" id="pay-slip-ref" required class="w-full border rounded-xl p-2.5" placeholder="เช่น REF-123456 หรือ รับเงินสดเรียบร้อย" />
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold">ยืนยันการชำระเงิน</button>
-        </div>
-      </form>
-    </div>
-  `, 'max-w-md');
-
-  document.getElementById('pay-submit-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const method = document.getElementById('pay-method-sel').value;
-    const ref = document.getElementById('pay-slip-ref').value.trim();
-    const now = new Date();
-    b.paidDate = now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-    b.paymentMethod = method;
-    b.slipRef = ref;
-
-    if (method === 'เงินสด') {
-      await waterApiRequest('approveBill', { bill_id: b.billId, status: 'ชำระแล้ว', payment_method: method, collected_by: currentUser.fullName });
-      b.status = 'ชำระแล้ว';
-      b.collectedBy = currentUser.fullName;
-      b.verifiedBy = currentUser.role === 'treasurer' ? currentUser.fullName : 'รอเหรัญญิกรับยอดนำส่ง';
-      await recordAuditLog('รับชำระค่าน้ำด้วยเงินสด', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
-      showToast('บันทึกการรับชำระเงินสดเรียบร้อยแล้ว', 'success');
-    } else {
-      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: method, slip_base64: ref });
-      b.status = 'รอตรวจสอบ';
-      b.collectedBy = 'โอนเข้าบัญชีหมู่บ้าน';
-      await recordAuditLog('แจ้งโอนเงินชำระค่าน้ำ', `บิล ${b.billId} บ้าน ${b.houseNo} เลขอ้างอิง ${ref}`);
-      showToast('ส่งหลักฐานการโอนเงินให้เหรัญญิกตรวจสอบแล้ว', 'success');
-    }
-
-    closeModal();
-    renderWorkspaceView(activeRoute);
-  });
-}
-
 function openSlipPreviewModal(billId) {
   const b = appState.bills.find((x) => x.billId === billId);
   if (!b) return;
@@ -1826,6 +1384,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     currentUser = null;
     sessionStorage.removeItem(STORAGE_KEY_SESSION);
     showLoginScreen();
+    loadPublicBranding();
   }
 });
 
