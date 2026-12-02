@@ -180,8 +180,10 @@ function renderTrPayers(container) {
                       <div>
                         <span class="text-[11px] font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold">${b.billId}</span>
                         <h4 class="font-bold text-base text-slate-800 mt-1">บ้านเลขที่ ${b.houseNo} - ${b.memberName}</h4>
-                        <p class="text-xs text-slate-500">วันที่แจ้งโอน: ${b.paidDate}</p>
-                        <p class="text-xs text-slate-600">เลขอ้างอิงสลิป: <b class="font-mono">${b.slipRef || '-'}</b></p>
+                        <p class="text-xs text-slate-500">วันที่แจ้งโอน: ${escapeHtml(b.paidDate)}</p>
+                        ${b.transferAt ? `<p class="text-xs text-slate-600">โอนเมื่อ (ตามที่ลูกบ้านกรอก): <b>${escapeHtml(typeof formatTransferAt === 'function' ? formatTransferAt(b.transferAt) : b.transferAt)}</b></p>` : ''}
+                        <p class="text-xs text-slate-600">เลขอ้างอิงสลิป: <b class="font-mono">${escapeHtml(b.slipRef || '-')}</b></p>
+                        ${duplicateSlipRefNote(b)}
                       </div>
                       <div class="text-right">
                         <div class="text-lg font-bold text-blue-700 whitespace-nowrap tabular-nums">${formatMoney(b.totalAmount)} ฿</div>
@@ -569,3 +571,10 @@ function exportFinancialCsv() {
   showToast('ดาวน์โหลดรายงาน CSV เรียบร้อยแล้ว', 'success');
 }
 
+/* เลขอ้างอิงเดียวกันถูกใช้กับบิลอื่นแล้ว → อาจเป็นสลิปซ้ำ ให้เหรัญญิกตรวจให้ดี (ไม่บล็อก เผื่อโอนครั้งเดียวจ่ายหลายบิล) */
+function duplicateSlipRefNote(b) {
+  const ref = String(b.slipRef || '').trim().toLowerCase();
+  if (!ref) return '';
+  const dup = appState.bills.filter((x) => x.billId !== b.billId && String(x.slipRef || '').trim().toLowerCase() === ref && x.status !== 'รอชำระเงิน');
+  return dup.length ? `<p class="text-xs font-semibold text-red-700 bg-red-50 rounded-lg px-2 py-1 mt-1"><i class="fa-solid fa-triangle-exclamation"></i> เลขอ้างอิงนี้ซ้ำกับบิล ${dup.map((x) => escapeHtml(x.billId) + ' (บ้าน ' + escapeHtml(x.houseNo) + ')').join(', ')}</p>` : '';
+}

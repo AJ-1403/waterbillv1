@@ -396,6 +396,7 @@ function loadAppData({ manual = false } = {}) {
       const prevState = appState;
       const changed = !appState || JSON.stringify(fresh) !== JSON.stringify(appState);
       appState = fresh;
+      if (background && typeof noteMemberBillChanges === 'function') noteMemberBillChanges(prevState, fresh);
       dataStatus = 'ready';
       lastDataAt = Date.now();
       applyDataToShell();
