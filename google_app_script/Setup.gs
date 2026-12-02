@@ -34,7 +34,49 @@ function migrateThemeColumn() {
   return headers.length > before ? 'เพิ่มคอลัมน์ theme_color แล้ว' : 'มีคอลัมน์ theme_color อยู่แล้ว';
 }
 
-/** รันครั้งเดียวหลังอัปเดตโค้ดเป็น V7: ตรวจ/เพิ่มคอลัมน์และชีตทั้งหมดที่ต้องใช้ */
+/** V7.1: ชีต/คอลัมน์ใหม่ (อัตราค่าน้ำตามรอบ, สวิตช์ระบบ, ไฟล์แนบ, ถังกู้คืน, ชุดสำรอง) */
+function setupV71() {
+  const out = [];
+  const make = (name, headers) => {
+    let sheet = SS.getSheetByName(name);
+    if (!sheet) { sheet = SS.insertSheet(name); out.push('สร้างชีต ' + name); }
+    if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    else ensureColumns(sheet, headers);
+    return sheet;
+  };
+  const rs = make('RateSchedule', RATE_HEADERS);
+  if (rs.getLastRow() < 2) {
+    // ย้ายอัตราเดิมในชีต Rates มาเป็นอัตราเริ่มต้น (มีผลตั้งแต่รอบแรกสุด) → บิลเก่าไม่เปลี่ยน
+    const r = getConfigRow('Rates');
+    appendObjectRow(rs, getHeaders(rs), { rate_id: 'RATE-BASE', effective_cycle: '01/2500', price_per_unit: toNum(r.price_per_unit) || 0,
+      service_fee: toNum(r.service_fee) || 0, meter_fee: toNum(r.meter_fee) || 0, vat_percent: toNum(r.vat_percent) || 0,
+      note: 'อัตราเดิมก่อน V7.1', created_by: 'setupV71', created_at: nowText() });
+    out.push('ย้ายอัตราเดิมไป RateSchedule');
+  }
+  make('Settings', ['key', 'value', 'updated_by', 'updated_at']);
+  make('Attachments', ATTACHMENT_HEADERS);
+  make('DeletedRecords', DELETED_HEADERS);
+  make('Backups', BACKUP_HEADERS);
+  ['Remittances', 'OtherTransactions', 'Reconciliations'].forEach(n => { const sh = SS.getSheetByName(n); if (sh) ensureColumns(sh, FINANCE_EXTRA_COLUMNS); });
+  ensureColumns(SS.getSheetByName('Bills'), ['price_per_unit', 'vat_percent', 'created_at', 'updated_by', 'updated_at']);
+  ensureColumns(SS.getSheetByName('Users'), ['status', 'position']);
+  // คอลัมน์ข้อความ: ตั้งรูปแบบเป็น Plain text ทั้งคอลัมน์ กัน "12/2569" / "99/1" กลายเป็นวันที่
+  ['Bills', 'Users'].forEach(n => {
+    const sh = SS.getSheetByName(n), headers = getHeaders(sh);
+    headers.forEach((h, i) => { if (TEXT_COLUMNS.indexOf(h) >= 0) sh.getRange(2, i + 1, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@'); });
+  });
+  bumpDataVersion();
+  return out.length ? out.join(', ') : 'ชีต V7.1 พร้อมแล้ว';
+}
+
+/** ติดตั้งสำรองข้อมูลอัตโนมัติทุกวันเวลา ~02:00 (รันครั้งเดียว) */
+function installDailyBackupTrigger() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyBackupJob').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyBackupJob').timeBased().everyDays(1).atHour(2).inTimezone('Asia/Bangkok').create();
+  return 'ติดตั้งสำรองข้อมูลอัตโนมัติรายวันแล้ว (ประมาณ 02:00 น.)';
+}
+
+/** รันครั้งเดียวหลังอัปเดตโค้ด: ตรวจ/เพิ่มคอลัมน์และชีตทั้งหมดที่ต้องใช้ (รันซ้ำได้ ไม่ทับข้อมูลเดิม) */
 function setupAll() {
-  return [setupFinanceSheets(), migrateBillsPaymentMethodColumn(), migrateThemeColumn()].join(' | ');
+  return [setupFinanceSheets(), migrateBillsPaymentMethodColumn(), migrateThemeColumn(), setupV71()].join(' | ');
 }

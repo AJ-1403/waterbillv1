@@ -30,10 +30,75 @@ function getConfigRow(name) {
 }
 function invalidateConfigCache(name) { CacheService.getScriptCache().remove('water_cfg_' + name); }
 
+/* ทุกการเขียนข้อมูลผ่านจุดนี้: ล็อกทั้งสคริปต์ (กันสองเครื่องเขียนชนกัน) และเพิ่มเลขเวอร์ชันข้อมูล
+   หน้าเว็บตรวจเลขเวอร์ชันทุกไม่กี่วินาที (getSyncState) เมื่อเปลี่ยนจะโหลดข้อมูลใหม่ทันที → อัปเดตแบบเรียลไทม์
+   ห้ามเรียก withWriteLock ซ้อนกัน (ฟังก์ชันภายในให้ใช้ตัวช่วยที่ไม่ล็อก) */
 function withWriteLock(callback) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return { status: 'error', message: 'มีรายการอื่นกำลังบันทึก กรุณาลองใหม่' };
-  try { return callback(); } finally { lock.releaseLock(); }
+  if (!lock.tryLock(15000)) return { status: 'error', message: 'มีรายการอื่นกำลังบันทึก กรุณาลองใหม่' };
+  try {
+    const result = callback();
+    if (result && result.status === 'success') { SpreadsheetApp.flush(); bumpDataVersion(); }
+    return result;
+  } finally { lock.releaseLock(); }
+}
+
+/* ---- เวอร์ชันข้อมูล (ใช้ซิงก์แบบเรียลไทม์) ---- */
+function getDataVersion() {
+  const cache = CacheService.getScriptCache();
+  let v = cache.get('water_data_version');
+  if (!v) {
+    // แคชหาย (หมดอายุ/ถูกล้าง) → ใช้ค่าที่เก็บถาวรใน Script Properties
+    v = PropertiesService.getScriptProperties().getProperty('DATA_VERSION') || String(new Date().getTime());
+    cache.put('water_data_version', v, SESSION_TTL_SECONDS);
+  }
+  return v;
+}
+function bumpDataVersion() {
+  const v = String(new Date().getTime()) + '-' + Math.floor(Math.random() * 1e6);
+  CacheService.getScriptCache().put('water_data_version', v, SESSION_TTL_SECONDS);
+  PropertiesService.getScriptProperties().setProperty('DATA_VERSION', v);
+  return v;
+}
+
+/* ---- ตัวช่วยตรวจ/แปลงข้อมูล ---- */
+/* ตัวเลขจากชีต: รองรับ "1,234.50" (getDisplayValues ใส่ตัวคั่นหลักพัน) */
+function toNum(value) {
+  const n = Number(String(value === undefined || value === null ? '' : value).replace(/,/g, '').trim());
+  return isFinite(n) ? n : NaN;
+}
+function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
+/* ข้อความที่จะเขียนลงชีต: ตัดอักขระควบคุม และกันสูตร (=, +, -, @) ไม่ให้ Sheets ตีความเป็นสูตร (CSV/Formula injection) */
+function cleanText(value, maxLen) {
+  let s = String(value === undefined || value === null ? '' : value).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s.slice(0, maxLen || 200);
+}
+function nowText() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss'); }
+function actorName(user) { return String((user && (user.full_name || user.username)) || 'ระบบ'); }
+
+/* บันทึก Audit Log ฝั่งเซิร์ฟเวอร์ (เรียกได้ทั้งในและนอก lock — appendRow เป็น atomic) */
+function appendAuditRow(user, actionName, detail, status) {
+  const sheet = SS.getSheetByName('AuditLogs');
+  if (!sheet) return;
+  sheet.appendRow(['LOG-' + Utilities.getUuid(), nowText(), cleanText(actorName(user), 100),
+    cleanText(actionName, 120), cleanText(detail, 1500), cleanText(status || 'สำเร็จ', 40)]);
+}
+
+/* อ่านชีตเป็น { sheet, headers, values } สำหรับงานเขียนภายใน lock */
+function readTable(name) {
+  const sheet = SS.getSheetByName(name);
+  if (!sheet) throw new Error('ไม่พบชีต ' + name);
+  const values = sheet.getDataRange().getDisplayValues();
+  const headers = (values[0] || []).map(v => String(v).trim());
+  return { sheet, headers, values };
+}
+function rowToObject(headers, row) { const o = {}; headers.forEach((h, i) => { if (h) o[h] = row[i]; }); return o; }
+function findRowIndex(table, key, id) {
+  const idx = table.headers.indexOf(key);
+  if (idx < 0) return -1;
+  for (let r = 1; r < table.values.length; r++) if (String(table.values[r][idx]) === String(id)) return r;
+  return -1;
 }
 
 /* เพิ่มคอลัมน์ที่ยังไม่มีต่อท้ายหัวตาราง (ไม่ทับข้อมูลเดิม) คืนค่า headers ล่าสุด */
@@ -88,3 +153,19 @@ function deleteRow(name, key, id) {
     return { status: 'error', message: 'ไม่พบรายการที่ต้องการลบ' };
   });
 }
+
+/* คอลัมน์ที่ต้องเก็บเป็นข้อความ (กัน Sheets แปลง "12/2569" หรือ "99/1" เป็นวันที่ และกันเลข 0 นำหน้าหาย) */
+const TEXT_COLUMNS = ['bill_id', 'billing_month', 'house_no', 'user_id', 'username', 'full_name', 'phone', 'meter_no', 'last_meter',
+  'paid_date', 'created_at', 'updated_at', 'slip_ref', 'slip_url', 'date', 'effective_cycle', 'position', 'remittance_id',
+  'transaction_id', 'reconciliation_id', 'attachment_id', 'ref_id', 'file_id'];
+
+/* เขียน object ลงแถว rowNo (1-based) ตามหัวคอลัมน์ คอลัมน์ที่ไม่ได้ส่งมาใช้ค่าเดิม (oldRow) */
+function setRowObject(sheet, rowNo, headers, obj, oldRow) {
+  const row = headers.map((h, i) => {
+    if (obj[h] === undefined || obj[h] === null) return oldRow ? oldRow[i] : '';
+    return typeof obj[h] === 'number' && TEXT_COLUMNS.indexOf(h) < 0 ? obj[h] : String(obj[h]);
+  });
+  headers.forEach((h, i) => { if (TEXT_COLUMNS.indexOf(h) >= 0) sheet.getRange(rowNo, i + 1).setNumberFormat('@'); });
+  sheet.getRange(rowNo, 1, 1, headers.length).setValues([row]);
+}
+function appendObjectRow(sheet, headers, obj) { setRowObject(sheet, sheet.getLastRow() + 1, headers, obj, null); }

@@ -1,5 +1,10 @@
 /**
- * Bills.gs — ออกบิล, ลบบิล, แจ้งชำระ, รับเงิน/อนุมัติ
+ * Bills.gs — ออกบิล, แก้ไข/ลบบิล, แจ้งชำระ, รับเงิน/อนุมัติ
+ * หลักการด้านการเงิน:
+ *  - ยอดเงินในบิลคำนวณที่เซิร์ฟเวอร์จากอัตราของรอบบิลนั้นเท่านั้น (ไม่เชื่อยอดที่หน้าเว็บส่งมา)
+ *  - ทุกการเปลี่ยนสถานะตรวจสถานะปัจจุบันภายใน lock (กันสองเครื่องกดพร้อมกัน/ข้อมูลหน้าจอค้าง)
+ *  - ผู้รับเงินสด = ผู้ที่ล็อกอินอยู่จริง (ไม่รับชื่อจากหน้าเว็บ)
+ *  - ทุกการเปลี่ยนแปลงด้านการเงินบันทึก Audit Log ที่เซิร์ฟเวอร์
  */
 
 /* "1/2569" และ "01/2569" ถือเป็นรอบบิลเดียวกัน */
@@ -8,128 +13,219 @@ function normalizeBillingMonth(value) {
   return m ? ('0' + parseInt(m[1], 10)).slice(-2) + '/' + m[2] : String(value || '').trim();
 }
 
-function saveBillData(bill) {
-  if (!bill || !bill.bill_id || !bill.house_no || !bill.user_id) return { status: 'error', message: 'ข้อมูลบิลไม่ครบถ้วน' };
+function writeBillRow(sheet, headers, rowIndex, obj, oldRow) {
+  // ค่าเงินที่อ่านจากชีตเป็นข้อความ (getDisplayValues) แปลงกลับเป็นตัวเลขก่อนเขียน เพื่อให้ SUM ในชีตใช้ได้
+  const out = Object.assign({}, obj);
+  ['prev_meter', 'curr_meter', 'units', 'water_cost', 'service_fee', 'meter_fee', 'vat', 'total_amount', 'price_per_unit', 'vat_percent']
+    .forEach(k => { if (out[k] !== undefined && out[k] !== '' && isFinite(toNum(out[k]))) out[k] = toNum(out[k]); });
+  setRowObject(sheet, rowIndex + 1, headers, out, oldRow);
+}
+
+/* ---------- ออกบิลใหม่ (Admin / ผู้ออกบิล) ---------- */
+function saveBillData(user, bill) {
+  if (!bill || !bill.user_id || !bill.billing_month) return { status: 'error', message: 'ข้อมูลบิลไม่ครบถ้วน' };
+  const cycle = normalizeBillingMonth(bill.billing_month);
+  if (!/^\d{2}\/\d{4}$/.test(cycle) || Number(cycle.slice(0, 2)) < 1 || Number(cycle.slice(0, 2)) > 12) return { status: 'error', message: 'รอบบิลไม่ถูกต้อง' };
+  const currMeter = toNum(bill.curr_meter);
+  if (!isFinite(currMeter) || currMeter < 0 || currMeter > 1e9) return { status: 'error', message: 'เลขมิเตอร์ครั้งนี้ไม่ถูกต้อง' };
+  const billId = String(bill.bill_id || ('BILL-' + cycle.slice(3) + cycle.slice(0, 2) + '-' + new Date().getTime()));
+  if (!/^BILL-[A-Za-z0-9-]{1,60}$/.test(billId)) return { status: 'error', message: 'เลขที่บิลไม่ถูกต้อง' };
+
+  const settings = publicSettings();
+  if (!settings.billing_enabled) return { status: 'error', code: 'BILLING_DISABLED', message: 'ผู้ดูแลระบบปิดการออกบิลอยู่ในขณะนี้' };
+
   return withWriteLock(() => {
-    const billSheet = SS.getSheetByName('Bills');
-    const userSheet = SS.getSheetByName('Users');
-    if (!billSheet || !userSheet) return { status: 'error', message: 'ไม่พบชีต Bills หรือ Users' };
-    const billValues = billSheet.getDataRange().getDisplayValues();
-    const billHeaders = getHeaders(billSheet);
-    const userValues = userSheet.getDataRange().getDisplayValues();
-    const userHeaders = getHeaders(userSheet);
-    const billIdIndex = billHeaders.indexOf('bill_id');
-    const userIdIndex = userHeaders.indexOf('user_id');
-    const meterIndex = userHeaders.indexOf('last_meter');
-    const currMeter = bill.curr_meter;
-    const userRow = userValues.findIndex((row, index) => index > 0 && String(row[userIdIndex]) === String(bill.user_id));
-    if (billIdIndex < 0 || userIdIndex < 0 || meterIndex < 0 || userRow < 1) return { status: 'error', message: 'ไม่พบผู้ใช้น้ำหรือคอลัมน์ที่จำเป็น' };
-    const billRow = billValues.findIndex((row, index) => index > 0 && String(row[billIdIndex]) === String(bill.bill_id));
-    const latestUserMeter = Number(userValues[userRow][meterIndex] || 0);
+    if (isCycleClosed(cycle)) return { status: 'error', code: 'CYCLE_CLOSED', message: 'รอบบิล ' + cycle + ' ปิดแล้ว ไม่สามารถออกบิลเพิ่มได้ (ผู้ดูแลระบบเปิดรอบได้ที่ ตั้งค่า → เปิด/ปิดระบบ)' };
+    const bills = readTable('Bills'), users = readTable('Users');
+    const bh = bills.headers, uh = users.headers;
+    const need = ['bill_id', 'billing_month', 'house_no', 'curr_meter', 'status'];
+    if (need.some(h => bh.indexOf(h) < 0) || ['user_id', 'last_meter', 'house_no'].some(h => uh.indexOf(h) < 0)) return { status: 'error', message: 'โครงสร้างชีต Bills/Users ไม่ครบ กรุณารัน setupAll' };
+    if (findRowIndex(bills, 'bill_id', billId) > 0) return { status: 'error', code: 'BILL_EXISTS', message: 'เลขที่บิลนี้มีอยู่แล้ว (การแก้ไขบิลทำได้โดยผู้ดูแลระบบเท่านั้น)' };
 
-    if (!(Number(currMeter) >= Number(bill.prev_meter))) return { status: 'error', message: 'เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน' };
+    const uRow = findRowIndex(users, 'user_id', bill.user_id);
+    if (uRow < 1) return { status: 'error', message: 'ไม่พบผู้ใช้น้ำ' };
+    const member = rowToObject(uh, users.values[uRow]);
+    if (canonicalRole(member.role) !== 'resident') return { status: 'error', message: 'ออกบิลได้เฉพาะบัญชีผู้ใช้น้ำ' };
+    if (String(member.status || '').toLowerCase() === 'inactive') return { status: 'error', message: 'บัญชีผู้ใช้น้ำนี้ถูกปิดใช้งาน' };
+    const houseNo = String(member.house_no).trim();
 
-    if (billRow < 1) {
-      // ---- บิลใหม่: กันออกบิลซ้ำในรอบเดียวกัน (ตรวจที่เซิร์ฟเวอร์ ภายใน lock จึงกัน 2 เครื่องกดพร้อมกันได้) ----
-      const monthIdx = billHeaders.indexOf('billing_month'), houseIdx = billHeaders.indexOf('house_no');
-      const wantedMonth = normalizeBillingMonth(bill.billing_month);
-      const dup = billValues.find((row, i) => i > 0 && String(row[houseIdx]).trim() === String(bill.house_no).trim()
-        && normalizeBillingMonth(row[monthIdx]) === wantedMonth);
-      if (dup) {
-        return { status: 'error', code: 'DUPLICATE_BILL', existing_bill_id: dup[billIdIndex],
-          message: 'บ้านเลขที่ ' + bill.house_no + ' ออกบิลรอบ ' + wantedMonth + ' ไปแล้ว (เลขที่บิล ' + dup[billIdIndex] + ')' };
+    const mi = bh.indexOf('billing_month'), hi = bh.indexOf('house_no'), idI = bh.indexOf('bill_id');
+    const dup = bills.values.find((row, i) => i > 0 && String(row[hi]).trim() === houseNo && normalizeBillingMonth(row[mi]) === cycle);
+    if (dup) return { status: 'error', code: 'DUPLICATE_BILL', existing_bill_id: dup[idI], message: 'บ้านเลขที่ ' + houseNo + ' ออกบิลรอบ ' + cycle + ' ไปแล้ว (เลขที่บิล ' + dup[idI] + ')' };
+
+    const prevMeter = toNum(member.last_meter) || 0;
+    if (bill.prev_meter !== undefined && toNum(bill.prev_meter) !== prevMeter) {
+      return { status: 'error', code: 'STALE_METER', message: 'เลขมิเตอร์ครั้งก่อนของบ้าน ' + houseNo + ' ในระบบคือ ' + prevMeter + ' กรุณารีเฟรชข้อมูลแล้วลองใหม่' };
+    }
+    if (currMeter < prevMeter) return { status: 'error', message: 'เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน (' + prevMeter + ')' };
+
+    const rate = getRateForCycle(cycle);
+    const calc = computeBillAmounts(prevMeter, currMeter, rate);
+    const rec = Object.assign({
+      bill_id: billId, billing_month: cycle, house_no: houseNo, user_id: member.user_id, full_name: member.full_name,
+      prev_meter: prevMeter, curr_meter: currMeter, status: BILL_STATUS.UNPAID, slip_url: '', paid_date: '',
+      created_by: actorName(user), created_at: nowText(), payment_method: '', verified_by: '', collected_by: '', slip_ref: ''
+    }, calc);
+    appendObjectRow(bills.sheet, bh, rec);
+    users.sheet.getRange(uRow + 1, uh.indexOf('last_meter') + 1).setNumberFormat('@').setValue(String(currMeter));
+    appendAuditRow(user, 'ออกบิลค่าน้ำใหม่', 'เลขที่ ' + billId + ' บ้าน ' + houseNo + ' รอบ ' + cycle + ' ' + calc.units + ' หน่วย × ' + rate.price_per_unit + ' = ยอด ' + calc.total_amount + ' บาท');
+
+    // ปิดรอบอัตโนมัติเมื่อออกบิลครบทุกหลัง (ผู้ใช้น้ำที่ยังใช้งาน)
+    let autoClosed = false;
+    if (settings.billing_auto_close) {
+      const ri = uh.indexOf('role'), si = uh.indexOf('status'), uhi = uh.indexOf('house_no');
+      const houses = new Set();
+      for (let r = 1; r < users.values.length; r++) {
+        const row = users.values[r];
+        if (canonicalRole(row[ri]) === 'resident' && String(si >= 0 ? row[si] : '').toLowerCase() !== 'inactive' && String(row[uhi]).trim()) houses.add(String(row[uhi]).trim());
       }
-      // เลขมิเตอร์ครั้งก่อนต้องตรงกับค่าล่าสุดในระบบ (กันข้อมูลหน้าเว็บที่ค้างเก่า)
-      if (Number(bill.prev_meter) !== latestUserMeter) {
-        return { status: 'error', code: 'STALE_METER',
-          message: 'เลขมิเตอร์ครั้งก่อนของบ้าน ' + bill.house_no + ' ในระบบคือ ' + latestUserMeter + ' กรุณารีเฟรชข้อมูลแล้วลองใหม่' };
+      const billed = new Set([houseNo]);
+      for (let r = 1; r < bills.values.length; r++) if (normalizeBillingMonth(bills.values[r][mi]) === cycle) billed.add(String(bills.values[r][hi]).trim());
+      if (houses.size && [...houses].every(h => billed.has(h))) {
+        const list = closedCycles().filter(c => c !== cycle); list.push(cycle);
+        writeSettingNoLock(user, 'closed_cycles', JSON.stringify(list));
+        appendAuditRow({ full_name: 'ระบบอัตโนมัติ' }, 'ปิดรอบบิลอัตโนมัติ', 'รอบ ' + cycle + ' ออกบิลครบ ' + houses.size + ' หลังแล้ว');
+        autoClosed = true;
       }
     }
-
-    const nextBillRow = billHeaders.map(header => bill[header] !== undefined ? String(bill[header]) : '');
-    if (billRow < 1) billSheet.appendRow(nextBillRow);
-    else billSheet.getRange(billRow + 1, 1, 1, billHeaders.length).setValues([billHeaders.map((header, i) => bill[header] !== undefined ? String(bill[header]) : billValues[billRow][i])]);
-    const previousBillMeterIndex = billHeaders.indexOf('curr_meter');
-    const priorBillMeter = billRow >= 1 && previousBillMeterIndex >= 0 ? Number(billValues[billRow][previousBillMeterIndex] || 0) : null;
-    if (billRow < 1 || latestUserMeter === priorBillMeter) userSheet.getRange(userRow + 1, meterIndex + 1).setNumberFormat('@').setValue(String(currMeter));
-    return { status: 'success', id: bill.bill_id };
+    return { status: 'success', id: billId, bill: rec, auto_closed: autoClosed };
   });
 }
 
-/* ลบบิล: ถ้าเป็นบิลล่าสุดของบ้านนั้น ให้ย้อนเลขมิเตอร์กลับเป็นค่าก่อนหน้า เพื่อให้ออกบิลรอบนั้นใหม่ได้ถูกต้อง */
-function deleteBillRecord(billId) {
+/* ---------- แก้ไขบิล (Admin เท่านั้น ต้องระบุเหตุผล) ---------- */
+function editBillRecord(user, data) {
+  if (!data || !data.bill_id) return { status: 'error', message: 'ไม่พบเลขที่บิล' };
+  const reason = cleanText(data.reason, 300);
+  if (reason.length < 3) return { status: 'error', message: 'กรุณาระบุเหตุผลในการแก้ไขบิล (บันทึกใน Audit Log)' };
   return withWriteLock(() => {
-    const billSheet = SS.getSheetByName('Bills'), userSheet = SS.getSheetByName('Users');
-    const billValues = billSheet.getDataRange().getDisplayValues(), bh = getHeaders(billSheet);
-    const idIdx = bh.indexOf('bill_id');
-    let rowNo = -1;
-    for (let r = billValues.length - 1; r >= 1; r--) if (String(billValues[r][idIdx]) === String(billId)) { rowNo = r; break; }
-    if (rowNo < 0) return { status: 'error', message: 'ไม่พบรายการที่ต้องการลบ' };
-    const row = billValues[rowNo];
-    const get = key => { const i = bh.indexOf(key); return i >= 0 ? row[i] : ''; };
-    const userId = get('user_id'), curr = Number(get('curr_meter') || 0), prev = Number(get('prev_meter') || 0);
-    const userValues = userSheet.getDataRange().getDisplayValues(), uh = getHeaders(userSheet);
-    const uIdIdx = uh.indexOf('user_id'), meterIdx = uh.indexOf('last_meter');
-    const uRow = userValues.findIndex((r, i) => i > 0 && String(r[uIdIdx]) === String(userId));
+    const bills = readTable('Bills'), users = readTable('Users');
+    const r = findRowIndex(bills, 'bill_id', data.bill_id);
+    if (r < 1) return { status: 'error', message: 'ไม่พบบิล' };
+    const old = rowToObject(bills.headers, bills.values[r]);
+    const next = Object.assign({}, old);
+    const changes = [];
+    const prev = toNum(old.prev_meter) || 0;
+
+    if (data.curr_meter !== undefined && String(data.curr_meter) !== '') {
+      const curr = toNum(data.curr_meter);
+      if (!isFinite(curr) || curr < prev) return { status: 'error', message: 'เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน (' + prev + ')' };
+      if (curr !== toNum(old.curr_meter)) {
+        const rate = getRateForCycle(old.billing_month);
+        Object.assign(next, computeBillAmounts(prev, curr, rate), { curr_meter: curr });
+        changes.push('มิเตอร์ ' + old.curr_meter + '→' + curr + ', ยอด ' + old.total_amount + '→' + next.total_amount);
+      }
+    }
+    if (data.status && data.status !== old.status) {
+      if ([BILL_STATUS.UNPAID, BILL_STATUS.PENDING, BILL_STATUS.PAID].indexOf(data.status) < 0) return { status: 'error', message: 'สถานะบิลไม่ถูกต้อง' };
+      next.status = data.status;
+      if (data.status === BILL_STATUS.UNPAID) Object.assign(next, { paid_date: '', payment_method: '', verified_by: '', collected_by: '', slip_ref: '', slip_url: '' });
+      if (data.status === BILL_STATUS.PAID) {
+        const method = data.payment_method === PAY_METHOD.TRANSFER ? PAY_METHOD.TRANSFER : PAY_METHOD.CASH;
+        Object.assign(next, { payment_method: method, paid_date: old.paid_date || nowText(), verified_by: actorName(user),
+          collected_by: method === PAY_METHOD.CASH ? (old.collected_by || actorName(user)) : 'โอนเข้าบัญชีหมู่บ้าน' });
+      }
+      changes.push('สถานะ ' + old.status + '→' + next.status);
+    }
+    if (!changes.length) return { status: 'error', message: 'ไม่มีข้อมูลที่เปลี่ยนแปลง' };
+    next.updated_by = actorName(user); next.updated_at = nowText();
+    writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
+
+    // ถ้าเลขมิเตอร์ของบ้านยังเท่ากับเลขเดิมของบิลนี้ (เป็นบิลล่าสุด) ให้ปรับตาม
+    const uRow = findRowIndex(users, 'user_id', old.user_id), mIdx = users.headers.indexOf('last_meter');
+    if (uRow > 0 && mIdx >= 0 && toNum(users.values[uRow][mIdx]) === toNum(old.curr_meter) && next.curr_meter !== old.curr_meter) {
+      users.sheet.getRange(uRow + 1, mIdx + 1).setNumberFormat('@').setValue(String(next.curr_meter));
+    }
+    appendAuditRow(user, 'แก้ไขใบแจ้งหนี้ (Admin)', 'บิล ' + old.bill_id + ' บ้าน ' + old.house_no + ': ' + changes.join('; ') + ' | เหตุผล: ' + reason);
+    return { status: 'success', bill: next };
+  });
+}
+
+/* ลบบิล: ถ้าเป็นบิลล่าสุดของบ้านนั้น ให้ย้อนเลขมิเตอร์กลับ — เก็บสำเนาไว้ในถังกู้คืน (DeletedRecords) */
+function deleteBillRecord(user, billId) {
+  return withWriteLock(() => {
+    const bills = readTable('Bills'), users = readTable('Users');
+    const r = findRowIndex(bills, 'bill_id', billId);
+    if (r < 0) return { status: 'error', message: 'ไม่พบรายการที่ต้องการลบ' };
+    const rec = rowToObject(bills.headers, bills.values[r]);
+    const uRow = findRowIndex(users, 'user_id', rec.user_id), mIdx = users.headers.indexOf('last_meter');
     let rolledBack = false;
-    if (uRow > 0 && meterIdx >= 0 && Number(userValues[uRow][meterIdx] || 0) === curr) {
-      userSheet.getRange(uRow + 1, meterIdx + 1).setNumberFormat('@').setValue(String(prev));
+    if (uRow > 0 && mIdx >= 0 && toNum(users.values[uRow][mIdx]) === toNum(rec.curr_meter)) {
+      users.sheet.getRange(uRow + 1, mIdx + 1).setNumberFormat('@').setValue(String(toNum(rec.prev_meter) || 0));
       rolledBack = true;
     }
-    billSheet.deleteRow(rowNo + 1);
-    return { status: 'success', meter_rolled_back: rolledBack, last_meter: rolledBack ? prev : null };
+    recycleRecord(user, 'Bills', 'bill_id', rec);
+    bills.sheet.deleteRow(r + 1);
+    appendAuditRow(user, 'ลบใบแจ้งหนี้', 'บิล ' + rec.bill_id + ' บ้าน ' + rec.house_no + ' รอบ ' + rec.billing_month + ' ยอด ' + rec.total_amount + ' สถานะ ' + rec.status + (rolledBack ? ' (ย้อนเลขมิเตอร์)' : ''));
+    return { status: 'success', meter_rolled_back: rolledBack, last_meter: rolledBack ? (toNum(rec.prev_meter) || 0) : null };
   });
 }
 
-function updateBillPayment(user, id, method, slip) {
+/* ---------- ลูกบ้านแจ้งโอนเงิน ---------- */
+function updateBillPayment(user, id, method, slipRef, attachmentId) {
+  if (!publicSettings().transfer_enabled) return { status: 'error', code: 'TRANSFER_DISABLED', message: 'ขณะนี้ปิดรับชำระด้วยการโอน กรุณาชำระเงินสดกับผู้เก็บเงิน' };
+  const ref = cleanText(slipRef, 120);
+  if (!ref && !attachmentId) return { status: 'error', message: 'กรุณากรอกเลขอ้างอิงหรือแนบสลิป' };
   return withWriteLock(() => {
-    const sheet = SS.getSheetByName('Bills'), values = sheet.getDataRange().getDisplayValues(), headers = getHeaders(sheet);
-    const idIdx = headers.indexOf('bill_id'), houseIdx = headers.indexOf('house_no'), statusIdx = headers.indexOf('status');
-    for (let r = 1; r < values.length; r++) if (String(values[r][idIdx]) === String(id)) {
-      if (canonicalRole(user.role) === 'resident' && String(values[r][houseIdx]) !== String(user.house_no)) return { status: 'error', message: 'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น' };
-      if (values[r][statusIdx] === BILL_STATUS.PAID) return { status: 'error', message: 'บิลนี้ชำระเงินเรียบร้อยแล้ว' };
-      const row = values[r]; row[statusIdx] = BILL_STATUS.PENDING;
-      const set = (key, val) => { const i = headers.indexOf(key); if (i >= 0) row[i] = val; };
-      set('slip_ref', slip || ''); set('paid_date', Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss'));
-      set('payment_method', PAY_METHOD.TRANSFER); set('collected_by', 'โอนเข้าบัญชีหมู่บ้าน');
-      sheet.getRange(r + 1, 1, 1, headers.length).setValues([row]); return { status: 'success' };
+    const bills = readTable('Bills');
+    const r = findRowIndex(bills, 'bill_id', id);
+    if (r < 1) return { status: 'error', message: 'ไม่พบบิล' };
+    const old = rowToObject(bills.headers, bills.values[r]);
+    if (String(old.house_no) !== String(user.house_no)) return { status: 'error', message: 'ไม่มีสิทธิ์แจ้งชำระบิลของบ้านอื่น' };
+    if (old.status === BILL_STATUS.PAID) return { status: 'error', message: 'บิลนี้ชำระเงินเรียบร้อยแล้ว' };
+    let slipUrl = old.slip_url || '';
+    if (attachmentId) {
+      const att = findAttachment(attachmentId);
+      if (!att || att.ref_type !== 'bill' || String(att.ref_id) !== String(id)) return { status: 'error', message: 'ไฟล์สลิปไม่ถูกต้อง' };
+      slipUrl = 'ATT:' + att.attachment_id;
     }
-    return { status: 'error', message: 'ไม่พบบิล' };
+    const next = Object.assign({}, old, { status: BILL_STATUS.PENDING, slip_ref: ref, slip_url: slipUrl, paid_date: nowText(),
+      payment_method: PAY_METHOD.TRANSFER, collected_by: 'โอนเข้าบัญชีหมู่บ้าน', verified_by: '' });
+    writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
+    appendAuditRow(user, 'แจ้งโอนเงินชำระค่าน้ำ', 'บิล ' + id + ' บ้าน ' + old.house_no + ' ยอด ' + old.total_amount + ' อ้างอิง ' + (ref || '-') + (attachmentId ? ' (แนบสลิป)' : ''));
+    return { status: 'success', bill: next };
   });
 }
 
-/* รับเงินสด / อนุมัติสลิป
-   - Staff: รับได้เฉพาะ "เงินสด" และเฉพาะบิลที่ยังรอชำระ (การตรวจสลิปโอนเป็นหน้าที่ Admin/เหรัญญิก)
-   - เงินสดที่ Staff/Admin รับ ยังไม่มีผู้ตรวจรับ → verified_by ว่าง จนกว่าเหรัญญิกรับยอดนำส่ง
+/* ---------- รับเงินสด / อนุมัติหรือปฏิเสธสลิป ----------
+   - ผู้เก็บเงิน (และผู้ออกบิล ถ้า Admin เปิดสิทธิ์): รับได้เฉพาะเงินสด จากบิลที่ "รอชำระเงิน"
+   - เหรัญญิก/Admin: รับเงินสด, อนุมัติสลิป (ต้องอยู่สถานะ "รอตรวจสอบ"), ปฏิเสธสลิป (กลับเป็น "รอชำระเงิน")
    - กดซ้ำบิลที่ชำระแล้วไม่ทำซ้ำ (idempotent) */
-function approveBillStatus(user, id, status, method, collectedBy) {
-  const valid = [BILL_STATUS.UNPAID, BILL_STATUS.PENDING, BILL_STATUS.PAID];
+function approveBillStatus(user, id, status, method) {
+  const valid = [BILL_STATUS.UNPAID, BILL_STATUS.PAID];
   if (valid.indexOf(status) < 0) return { status: 'error', message: 'สถานะบิลไม่ถูกต้อง' };
+  if (status === BILL_STATUS.PAID && [PAY_METHOD.CASH, PAY_METHOD.TRANSFER].indexOf(method) < 0) return { status: 'error', message: 'ช่องทางชำระไม่ถูกต้อง' };
   const role = canonicalRole(user.role);
+  const cashOnly = role === 'collector' || role === 'staff';
+  if (role === 'staff' && !publicSettings().biller_can_collect) return { status: 'error', message: 'ผู้ออกบิลไม่มีสิทธิ์รับเงิน (ผู้ดูแลระบบปิดสิทธิ์นี้ไว้)' };
+  if (cashOnly && (status !== BILL_STATUS.PAID || method !== PAY_METHOD.CASH)) return { status: 'error', message: 'บัญชีนี้รับชำระได้เฉพาะเงินสด การตรวจสลิปโอนเป็นหน้าที่ของเหรัญญิก' };
+
   return withWriteLock(() => {
-    const sheet = SS.getSheetByName('Bills'), values = sheet.getDataRange().getDisplayValues(), headers = getHeaders(sheet);
-    const idIdx = headers.indexOf('bill_id'), statusIdx = headers.indexOf('status');
-    for (let r = 1; r < values.length; r++) if (String(values[r][idIdx]) === String(id)) {
-      const row = values[r], current = row[statusIdx];
-      if (role === 'staff') {
-        if (status !== BILL_STATUS.PAID || method !== PAY_METHOD.CASH) return { status: 'error', message: 'เจ้าหน้าที่รับชำระได้เฉพาะเงินสด การตรวจสลิปโอนเป็นหน้าที่ของเหรัญญิก' };
-        if (current !== BILL_STATUS.UNPAID && current !== BILL_STATUS.PAID) return { status: 'error', message: 'บิลนี้อยู่ระหว่างตรวจสลิป ไม่สามารถรับเงินสดได้' };
-      }
-      if (current === BILL_STATUS.PAID && status === BILL_STATUS.PAID) return { status: 'success', already_paid: true };
-      row[statusIdx] = status;
-      const set = (key, val) => { const i = headers.indexOf(key); if (i >= 0) row[i] = val; };
-      if (status === BILL_STATUS.PAID) {
-        const paidIndex = headers.indexOf('paid_date');
-        set('paid_date', paidIndex >= 0 && row[paidIndex] ? row[paidIndex] : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss'));
-        if (method) set('payment_method', method);
-        const actor = String(user.full_name || user.username || '');
-        if (method === PAY_METHOD.CASH) set('collected_by', collectedBy || actor);
-        else if (collectedBy) set('collected_by', collectedBy);
-        set('verified_by', method === PAY_METHOD.CASH && role !== 'treasurer' ? '' : actor);
-      } else { set('verified_by', ''); }
-      sheet.getRange(r + 1, 1, 1, headers.length).setValues([row]); return { status: 'success' };
+    const bills = readTable('Bills');
+    const r = findRowIndex(bills, 'bill_id', id);
+    if (r < 1) return { status: 'error', message: 'ไม่พบบิล' };
+    const old = rowToObject(bills.headers, bills.values[r]);
+    const current = old.status, actor = actorName(user);
+    if (current === BILL_STATUS.PAID && status === BILL_STATUS.PAID) return { status: 'success', already_paid: true, bill: old };
+    let next, logAction;
+
+    if (status === BILL_STATUS.PAID && method === PAY_METHOD.CASH) {
+      if (current === BILL_STATUS.PENDING && cashOnly) return { status: 'error', code: 'STATE_CHANGED', message: 'บิลนี้ลูกบ้านแจ้งโอนไว้แล้ว รอเหรัญญิกตรวจสลิป' };
+      if (current !== BILL_STATUS.UNPAID && current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'สถานะบิลเปลี่ยนไปแล้ว กรุณารีเฟรช' };
+      next = Object.assign({}, old, { status: BILL_STATUS.PAID, payment_method: PAY_METHOD.CASH, paid_date: nowText(), collected_by: actor,
+        verified_by: role === 'treasurer' ? actor : '', slip_ref: current === BILL_STATUS.PENDING ? '' : old.slip_ref });
+      logAction = 'รับชำระค่าน้ำด้วยเงินสด';
+    } else if (status === BILL_STATUS.PAID) {
+      if (current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'บิลนี้ไม่ได้อยู่ในสถานะรอตรวจสอบแล้ว กรุณารีเฟรช' };
+      next = Object.assign({}, old, { status: BILL_STATUS.PAID, payment_method: PAY_METHOD.TRANSFER, verified_by: actor, paid_date: old.paid_date || nowText() });
+      logAction = 'อนุมัติสลิปโอนเงิน';
+    } else {
+      if (current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'ปฏิเสธได้เฉพาะบิลที่รอตรวจสอบ กรุณารีเฟรช' };
+      next = Object.assign({}, old, { status: BILL_STATUS.UNPAID, verified_by: '', paid_date: '', payment_method: '', collected_by: '' });
+      logAction = 'ปฏิเสธสลิปโอนเงิน';
     }
-    return { status: 'error', message: 'ไม่พบบิล' };
+    writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
+    appendAuditRow(user, logAction, 'บิล ' + id + ' บ้าน ' + old.house_no + ' รอบ ' + old.billing_month + ' ยอด ' + old.total_amount + ' บาท');
+    return { status: 'success', bill: next };
   });
 }
 
