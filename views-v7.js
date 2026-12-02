@@ -365,69 +365,79 @@ function renderBillingCreateView(container) {
         <div><label class="block text-[11px] font-semibold text-slate-600 mb-1" for="bill-year">ปี (พ.ศ.)</label>
           <select id="bill-year" onchange="onBillingCycleChange()" class="border border-slate-300 rounded-xl p-2.5 text-sm">${years.sort().map((y) => `<option ${String(y) === String(billingCycle.y) ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
         <div id="cycle-summary" class="grow min-w-[200px]"></div>
+        <div class="hidden lg:block"><div class="seg" role="group" aria-label="รูปแบบการกรอก">
+          <button type="button" id="mode-table" onclick="setBillEntryMode('table')" class="seg-btn"><i class="fa-solid fa-table-list" aria-hidden="true"></i> กรอกเป็นตาราง</button>
+          <button type="button" id="mode-single" onclick="setBillEntryMode('single')" class="seg-btn"><i class="fa-solid fa-id-card" aria-hidden="true"></i> ทีละบ้าน</button>
+        </div></div>
       </div>
+      <div id="billing-gate-slot"></div>
     </section>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-      <section class="lg:col-span-5 bg-white p-4 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 space-y-4 lg:order-2">
-        <div class="border-b pb-3">
-          <h2 class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="fa-solid fa-gauge-high text-theme-primary"></i><span>จดมิเตอร์และออกบิล</span></h2>
-          <p class="text-xs text-slate-500 mt-0.5">เลือกบ้านที่ยังไม่ออกบิลจากรายการ แล้วกรอกเลขมิเตอร์ครั้งนี้ ระบบคำนวณค่าน้ำและ VAT ให้อัตโนมัติ</p>
-        </div>
-        <form id="create-bill-form" class="space-y-3.5 text-sm" novalidate>
-          <div><label class="block text-xs font-semibold text-slate-700 mb-1" for="bill-member-select">บ้านเลขที่ *</label>
-            <select id="bill-member-select" onchange="onSelectMemberForBill()" class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white"></select></div>
-          <div class="grid grid-cols-3 gap-2.5">
-            <div><label class="block text-[11px] font-medium text-slate-500 mb-1" for="bill-prev">มิเตอร์ครั้งก่อน</label>
-              <input type="number" id="bill-prev" readonly class="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-100 font-mono text-slate-600" value="0" /></div>
-            <div><label class="block text-[11px] font-bold text-theme-primary mb-1" for="bill-curr">มิเตอร์ครั้งนี้ *</label>
-              <input type="number" id="bill-curr" inputmode="numeric" min="0" oninput="recalcNewBill()" class="w-full border-2 border-theme-primary rounded-xl p-2.5 font-mono font-bold text-slate-900" placeholder="0" /></div>
-            <div><label class="block text-[11px] font-medium text-slate-500 mb-1" for="bill-units">หน่วยที่ใช้</label>
-              <input type="number" id="bill-units" readonly class="w-full border border-slate-200 rounded-xl p-2.5 bg-theme-light font-mono font-bold text-theme-primary" value="0" /></div>
+    <section id="entry-table" class="bg-white rounded-2xl shadow-xs border border-slate-200/80" hidden></section>
+
+    <div id="entry-single" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+      <!-- ซ้าย: จดมิเตอร์และออกบิล (ติดอยู่กับที่ขณะเลื่อนรายการบ้าน) -->
+      <section class="meter-panel lg:col-span-5 bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden" aria-labelledby="meter-panel-title">
+        <header class="px-5 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="meter-panel-title" class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="fa-solid fa-gauge-high text-theme-primary" aria-hidden="true"></i>จดมิเตอร์และออกบิล</h2>
+          <label class="sr-only" for="bill-member-select">เลือกบ้านเลขที่</label>
+          <select id="bill-member-select" onchange="onSelectMemberForBill()" class="w-full sm:w-auto sm:max-w-[55%] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></select>
+        </header>
+        <div id="bill-selected" class="mx-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4" aria-live="polite"></div>
+        <form id="create-bill-form" class="p-5 space-y-4 text-sm" novalidate>
+          <div class="grid grid-cols-[1fr_auto] gap-3 items-end">
+            <div><label class="block text-xs font-bold text-slate-700 mb-1.5" for="bill-curr">เลขมิเตอร์ครั้งนี้ *</label>
+              <input type="text" id="bill-curr" inputmode="numeric" autocomplete="off" oninput="this.value=this.value.replace(/[^0-9.]/g,'');recalcNewBill()" class="meter-input" placeholder="0000" /></div>
+            <div class="text-right pb-1"><div class="text-[11px] text-slate-500">หน่วยที่ใช้</div>
+              <input type="text" id="bill-units" readonly tabindex="-1" aria-label="หน่วยที่ใช้" class="units-out" value="0" /></div>
           </div>
-          <div class="flex items-center gap-2">
+          <input type="hidden" id="bill-prev" value="0" />
+          <p id="bill-curr-hint" class="text-xs -mt-2 min-h-[1rem]"></p>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1.5 text-xs">
+            <p id="cycle-rate-info" class="text-[11px] text-slate-500"></p>
+            <div class="flex justify-between text-slate-600"><span>ค่าน้ำ</span><span id="calc-water" class="font-semibold tabular-nums">0.00 บาท</span></div>
+            <div class="flex justify-between text-slate-600"><span>ค่าบริการ + ค่ารักษามิเตอร์</span><span id="calc-fee" class="font-semibold tabular-nums">0.00 บาท</span></div>
+            <div class="flex justify-between text-slate-600"><span>VAT</span><span id="calc-vat" class="font-semibold tabular-nums">0.00 บาท</span></div>
+            <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-slate-200"><span class="font-bold text-slate-800 text-sm">ยอดชำระสุทธิ</span><span id="calc-total" class="text-2xl font-extrabold text-theme-primary tabular-nums">0.00 บาท</span></div>
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" class="grow bg-theme-primary hover:bg-theme-primary-hover disabled:opacity-50 text-white font-semibold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>บันทึกและออกบิล</span></button>
             <input id="meter-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="readMeterFromCamera(this)">
-            <label for="meter-camera-input" class="cursor-pointer inline-flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700"><i class="fa-solid fa-camera"></i> ถ่ายรูปมิเตอร์อ่านเลขอัตโนมัติ</label>
+            <label for="meter-camera-input" title="ถ่ายรูปมิเตอร์ให้อ่านเลขอัตโนมัติ" class="cursor-pointer shrink-0 inline-flex items-center justify-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-xl px-4 text-slate-700 text-xs font-semibold"><i class="fa-solid fa-camera" aria-hidden="true"></i><span class="hidden sm:inline">อ่านจากรูป</span></label>
           </div>
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
-            <p id="cycle-rate-info" class="text-[11px] text-slate-500 pb-1 border-b border-slate-200"></p>
-            <div class="flex justify-between text-slate-600"><span>ค่าน้ำ:</span><span id="calc-water" class="font-semibold">0.00 บาท</span></div>
-            <div class="flex justify-between text-slate-600"><span>ค่าบริการ + ค่ารักษามิเตอร์:</span><span id="calc-fee" class="font-semibold">0.00 บาท</span></div>
-            <div class="flex justify-between text-slate-600"><span>ภาษีมูลค่าเพิ่ม VAT:</span><span id="calc-vat" class="font-semibold">0.00 บาท</span></div>
-            <div class="flex justify-between text-base font-bold text-theme-primary pt-2 border-t border-slate-200"><span>ยอดชำระสุทธิ:</span><span id="calc-total">0.00 บาท</span></div>
-          </div>
-          <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-paper-plane"></i><span>บันทึกและออกบิล</span>
-          </button>
+          <p class="hidden lg:block text-[11px] text-slate-400"><kbd class="kbd">Enter</kbd> บันทึกแล้วไปบ้านถัดไปอัตโนมัติ</p>
         </form>
       </section>
 
-      <div class="lg:col-span-7 space-y-4 lg:order-1">
-        <section class="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 class="font-bold text-sm text-slate-800"><i class="fa-regular fa-clock text-amber-500 mr-1"></i>รอจดมิเตอร์ <span id="unbilled-count" class="text-slate-400 font-normal"></span></h3>
-            <input id="unbilled-search" type="search" oninput="paintBillingCycle(true)" placeholder="ค้นหาบ้านเลขที่/ชื่อ" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs w-44" aria-label="ค้นหาบ้านที่รอจดมิเตอร์">
+      <!-- ขวา: รายการบ้าน แยกแท็บ รอจด / ออกบิลแล้ว -->
+      <section class="lg:col-span-7 bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+        <header class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="seg" role="tablist" aria-label="รายการบ้าน">
+            <button type="button" role="tab" id="tab-unbilled" aria-controls="pane-unbilled" onclick="setHouseTab('unbilled')" class="seg-btn is-active" aria-selected="true"><i class="fa-regular fa-clock" aria-hidden="true"></i> รอจด <span id="unbilled-count"></span></button>
+            <button type="button" role="tab" id="tab-billed" aria-controls="pane-billed" onclick="setHouseTab('billed')" class="seg-btn" aria-selected="false"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ออกบิลแล้ว <span id="billed-count"></span></button>
           </div>
-          <div id="unbilled-list" class="grid gap-2 sm:grid-cols-2 max-h-[26rem] overflow-y-auto"></div>
-        </section>
-        <details id="billed-section" class="bg-white rounded-2xl shadow-xs border border-slate-200/80">
-          <summary class="p-4 sm:p-5 cursor-pointer font-bold text-sm text-slate-800 select-none"><i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>ออกบิลแล้ว <span id="billed-count" class="text-slate-400 font-normal"></span></summary>
-          <div class="px-4 sm:px-5 pb-4 sm:pb-5">
-            <p class="text-[11px] text-slate-400 mb-2">บ้านที่ออกบิลแล้วจะไม่อยู่ในรายการรอจด หากผู้ดูแลระบบลบบิล บ้านนั้นจะกลับมาอยู่ในรายการรอจดโดยอัตโนมัติ</p>
-            <div id="billed-list" class="divide-y divide-slate-100"></div>
-          </div>
-        </details>
-      </div>
+          <input id="unbilled-search" type="search" oninput="paintBillingCycle(true)" placeholder="ค้นหาบ้านเลขที่ / ชื่อ" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-full sm:w-56" aria-label="ค้นหาบ้านที่รอจดมิเตอร์">
+        </header>
+        <div id="pane-unbilled" role="tabpanel" aria-labelledby="tab-unbilled" class="house-pane"><div id="unbilled-list" class="house-list"></div></div>
+        <div id="pane-billed" role="tabpanel" aria-labelledby="tab-billed" class="house-pane" hidden>
+          <p class="px-4 pt-3 text-[11px] text-slate-400">ถ้าผู้ดูแลระบบลบบิล บ้านนั้นจะกลับไปอยู่ในแท็บรอจดโดยอัตโนมัติ</p>
+          <div id="billed-list" class="px-4 pb-2 divide-y divide-slate-100"></div>
+        </div>
+      </section>
     </div>`;
 
   document.getElementById('create-bill-form').addEventListener('submit', submitNewBill);
   paintBillingCycle(false);
   paintBillingGate();
   recalcNewBill();
+  setBillEntryMode(billEntryMode(), true);
   if (pendingPreselectHouse) {
     const m = appState.members.find((x) => String(x.houseNo) === pendingPreselectHouse);
     pendingPreselectHouse = '';
-    if (m && !billsByHouse(billingCycle.m + '/' + billingCycle.y).has(String(m.houseNo).trim())) selectBillMember(m.id, true);
+    if (m && !billsByHouse(billingCycle.m + '/' + billingCycle.y).has(String(m.houseNo).trim())) {
+      if (billEntryMode() === 'table') focusQuickRow(m.id); else selectBillMember(m.id, true);
+    }
   }
 }
 
@@ -435,6 +445,7 @@ function currentCycleKey() { return billingCycle.m + '/' + billingCycle.y; }
 
 function onBillingCycleChange() {
   billingCycle = { m: document.getElementById('bill-month').value, y: document.getElementById('bill-year').value };
+  quickDone.clear();
   document.getElementById('bill-curr').value = '';
   paintBillingCycle(false);
   paintBillingGate();
@@ -461,8 +472,8 @@ function paintBillingCycle(onlySearch) {
     sel.innerHTML = unbilled.length
       ? '<option value="">-- เลือกบ้านที่ยังไม่ออกบิล --</option>' + unbilled.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.houseNo)} - ${escapeHtml(m.fullName)} (มิเตอร์เดิม ${m.lastMeter})</option>`).join('')
       : '<option value="">ออกบิลครบทุกหลังแล้ว ✓</option>';
-    if (keep && unbilled.some((m) => m.id === keep)) sel.value = keep; else { sel.value = ''; document.getElementById('bill-prev').value = 0; }
-    document.getElementById('billed-count').textContent = '(' + billed.length + ')';
+    if (keep && unbilled.some((m) => m.id === keep)) sel.value = keep; else { sel.value = ''; document.getElementById('bill-prev').value = 0; paintSelectedHouse(null); }
+    document.getElementById('billed-count').textContent = billed.length;
     document.getElementById('billed-list').innerHTML = billed.length ? billed.map((m) => {
       const b = map.get(String(m.houseNo).trim());
       return `<div class="py-2.5 flex items-center justify-between gap-3 text-sm">
@@ -473,13 +484,15 @@ function paintBillingCycle(onlySearch) {
         </div></div>`;
     }).join('') : '<p class="text-sm text-slate-400 py-3">ยังไม่มีบ้านที่ออกบิลในรอบนี้</p>';
   }
-  document.getElementById('unbilled-count').textContent = '(' + unbilled.length + ' หลัง)';
+  if (!onlySearch) paintQuickEntry();
+  document.getElementById('unbilled-count').textContent = unbilled.length;
   document.getElementById('unbilled-list').innerHTML = shown.length ? shown.map((m) => `
-    <button type="button" onclick="selectBillMember('${escapeHtml(m.id)}', true)" class="unbilled-row ${sel.value === m.id ? 'is-selected' : ''}">
-      <span class="font-bold text-theme-primary text-base">${escapeHtml(m.houseNo)}</span>
-      <span class="min-w-0 text-left"><span class="block text-sm text-slate-700 truncate">${escapeHtml(m.fullName)}</span><span class="block text-[11px] text-slate-400">มิเตอร์ล่าสุด ${m.lastMeter}</span></span>
-      <i class="fa-solid fa-chevron-right text-slate-300 text-xs"></i></button>`).join('')
-    : `<p class="text-sm py-4 ${unbilled.length ? 'text-slate-400' : 'text-emerald-600'} sm:col-span-2">${unbilled.length ? 'ไม่พบบ้านที่ตรงกับคำค้นหา' : '<i class="fa-solid fa-circle-check mr-1"></i>ออกบิลครบทุกหลังของรอบนี้แล้ว'}</p>`;
+    <button type="button" onclick="selectBillMember('${escapeHtml(m.id)}', true)" class="house-row ${sel.value === m.id ? 'is-selected' : ''}" ${sel.value === m.id ? 'aria-current="true"' : ''}>
+      <span class="house-no">${escapeHtml(m.houseNo)}</span>
+      <span class="min-w-0 truncate text-slate-700">${escapeHtml(m.fullName)}</span>
+      <span class="text-xs text-slate-400 tabular-nums whitespace-nowrap">มิเตอร์ ${escapeHtml(m.lastMeter)}</span>
+      <i class="fa-solid fa-chevron-right text-slate-300 text-xs" aria-hidden="true"></i></button>`).join('')
+    : `<p class="text-sm p-6 text-center ${unbilled.length ? 'text-slate-400' : 'text-emerald-600'}">${unbilled.length ? 'ไม่พบบ้านที่ตรงกับคำค้นหา' : '<i class="fa-solid fa-circle-check mr-1"></i>ออกบิลครบทุกหลังของรอบนี้แล้ว'}</p>`;
 }
 
 function selectBillMember(memberId, focusMeter) {
@@ -498,7 +511,37 @@ function onSelectMemberForBill() {
   const member = appState.members.find((m) => m.id === document.getElementById('bill-member-select').value);
   document.getElementById('bill-prev').value = member ? member.lastMeter : 0;
   document.getElementById('bill-curr').value = '';
+  paintSelectedHouse(member);
   recalcNewBill();
+  document.querySelectorAll('#unbilled-list .house-row').forEach((b) => b.classList.toggle('is-selected', !!member && b.getAttribute('onclick').includes("'" + member.id + "'")));
+}
+
+/* การ์ดบ้านที่เลือก: เลขที่ ชื่อ มิเตอร์ครั้งก่อน และการใช้น้ำ 3 รอบล่าสุด (ช่วยจับเลขผิดหลัก) */
+function paintSelectedHouse(member) {
+  const box = document.getElementById('bill-selected');
+  if (!box) return;
+  if (!member) {
+    box.className = 'mx-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center';
+    box.innerHTML = '<p class="text-sm text-slate-500"><i class="fa-regular fa-hand-pointer mr-1" aria-hidden="true"></i>เลือกบ้านจากรายการ<span class="hidden lg:inline">ด้านขวา</span><span class="lg:hidden">ด้านล่าง</span></p>';
+    return;
+  }
+  const hist = sortBillsDesc(appState.bills.filter((b) => String(b.houseNo).trim() === String(member.houseNo).trim())).slice(0, 3);
+  box.className = 'mx-5 rounded-xl border border-theme-light bg-theme-light p-4';
+  box.innerHTML = `<div class="flex items-start justify-between gap-3">
+      <div class="min-w-0"><div class="text-2xl font-extrabold text-theme-primary leading-tight">${escapeHtml(member.houseNo)}</div>
+        <div class="text-sm text-slate-700 truncate">${escapeHtml(member.fullName)}</div></div>
+      <div class="text-right shrink-0"><div class="text-[11px] text-slate-500">มิเตอร์ครั้งก่อน</div><div class="text-xl font-bold font-mono text-slate-800">${escapeHtml(member.lastMeter)}</div></div>
+    </div>
+    ${hist.length ? `<div class="mt-3 flex gap-2 text-[11px] text-slate-600">${hist.map((b) => `<span class="px-2 py-1 rounded-md bg-white/70">${escapeHtml(cycleLabel(normMonth(b.billingMonth)).replace(/ \d{4}$/, ''))} <b>${b.units}</b> หน่วย</span>`).join('')}</div>` : ''}`;
+}
+
+function setHouseTab(tab) {
+  ['unbilled', 'billed'].forEach((t) => {
+    const btn = document.getElementById('tab-' + t), pane = document.getElementById('pane-' + t);
+    if (btn) { btn.classList.toggle('is-active', t === tab); btn.setAttribute('aria-selected', String(t === tab)); }
+    if (pane) pane.hidden = t !== tab;
+  });
+  const search = document.getElementById('unbilled-search'); if (search) search.hidden = tab !== 'unbilled';
 }
 
 /* เตือนเมื่อใช้น้ำสูงกว่าค่าเฉลี่ยของบ้านนั้นเกิน 3 เท่า (กันพิมพ์เลขมิเตอร์เกิน/ผิดหลัก) */
@@ -508,59 +551,85 @@ function isUnusualUsage(member, unitsUsed) {
   return unitsUsed >= Math.max(60, (sumBy(past, (b) => b.units) / past.length) * 3);
 }
 
+/* ออกบิล 1 บ้าน (ใช้ร่วมกันทั้งแบบทีละบ้านและแบบตาราง) — คืน { ok, bill } หรือ { ok:false, message }
+   ยอดเงินคำนวณซ้ำที่เซิร์ฟเวอร์จากอัตราของรอบบิล ค่าที่แสดงบนจอเป็นเพียงตัวอย่าง */
+async function createBillForMember(member, curr, opts = {}) {
+  const key = currentCycleKey();
+  const prev = Number(member.lastMeter || 0);
+  if (!appSettings().billingEnabled || isCycleClosed(key)) { paintBillingGate(); return { ok: false, message: 'ไม่สามารถออกบิลรอบนี้ได้ (ปิดการออกบิลหรือปิดรอบแล้ว)' }; }
+  if (!(curr >= prev)) return { ok: false, message: 'ต้องไม่น้อยกว่ามิเตอร์ครั้งก่อน (' + prev + ')' };
+  const existing = billsByHouse(key).get(String(member.houseNo).trim());
+  if (existing) return { ok: false, message: 'ออกบิลรอบนี้ไปแล้ว (' + existing.billId + ')', already: true };
+  const billId = `BILL-${billingCycle.y}${billingCycle.m}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  let res;
+  try {
+    res = await waterApiRequest('saveBill', { data: {
+      bill_id: billId, billing_month: key, house_no: member.houseNo, user_id: member.userId || member.id, full_name: member.fullName,
+      prev_meter: prev, curr_meter: curr
+    } }, '', { toast: false, busyButton: opts.busyButton === undefined ? false : opts.busyButton });
+  } catch (error) {
+    if (error.code || /ไปแล้ว|ไม่ตรงกับ|รีเฟรช/.test(error.message || '')) loadAppData({ manual: false });  // ข้อมูลหน้าจอเก่ากว่าเซิร์ฟเวอร์ → ดึงใหม่
+    return { ok: false, message: error.message || 'ออกบิลไม่สำเร็จ', code: error.code };
+  }
+  const sb = (res && res.bill) || {};
+  const r = rateForCycle(key);
+  const units = sb.units !== undefined ? waterNum(sb.units) : curr - prev;
+  const bill = {
+    billId: String(sb.bill_id || billId), billingMonth: key, houseNo: member.houseNo, userId: member.userId || member.id, memberName: member.fullName, fullName: member.fullName,
+    prevMeter: prev, currMeter: curr, units,
+    waterCost: sb.water_cost !== undefined ? waterNum(sb.water_cost) : units * Number(r.pricePerUnit || 0),
+    serviceFee: waterNum(sb.service_fee), meterFee: waterNum(sb.meter_fee), vat: waterNum(sb.vat),
+    totalAmount: sb.total_amount !== undefined ? waterNum(sb.total_amount) : previewBillTotal(prev, curr, r),
+    status: 'รอชำระเงิน', slipUrl: '', paidDate: '', paymentMethod: '', slipRef: '', collectedBy: '', verifiedBy: '',
+    issuedBy: currentUser.fullName, createdBy: currentUser.fullName
+  };
+  member.lastMeter = curr;
+  appState.bills.unshift(bill);
+  if (res && res.auto_closed) {
+    appState.settings.closedCycles = [...new Set([...(appState.settings.closedCycles || []), key])];
+    showToast(`ออกบิลครบทุกบ้านแล้ว ระบบปิดรอบ ${cycleLabel(key)} อัตโนมัติ`, 'info');
+    paintBillingGate();
+  }
+  return { ok: true, bill };
+}
+
+/* ยอดตัวอย่างบนหน้าจอ (สูตรเดียวกับเซิร์ฟเวอร์) */
+function previewBillTotal(prev, curr, rate) {
+  const units = Math.max(0, curr - prev);
+  const sub = units * Number(rate.pricePerUnit || 0) + Number(rate.serviceFee || 0) + Number(rate.meterFee || 0);
+  return +(sub + +(sub * Number(rate.vatPercent || 0) / 100).toFixed(2)).toFixed(2);
+}
+
 async function submitNewBill(e) {
   e.preventDefault();
   const member = appState.members.find((m) => m.id === document.getElementById('bill-member-select').value);
   if (!member) { showToast('กรุณาเลือกบ้านเลขที่ที่ต้องการออกบิล', 'error'); return; }
   const currRaw = document.getElementById('bill-curr').value;
   if (currRaw === '') { showToast('กรุณากรอกเลขมิเตอร์ครั้งนี้', 'error'); document.getElementById('bill-curr').focus(); return; }
-  const prev = Number(document.getElementById('bill-prev').value), curr = Number(currRaw);
-  if (!(curr >= prev)) { showToast('เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน', 'error'); return; }
-  const key = currentCycleKey();
-  const existing = billsByHouse(key).get(String(member.houseNo).trim());
-  if (existing) { showToast(`บ้านเลขที่ ${member.houseNo} ออกบิลรอบ ${cycleLabel(key)} ไปแล้ว (${existing.billId})`, 'error'); paintBillingCycle(false); return; }
-  const unitsUsed = curr - prev;
-  if (isUnusualUsage(member, unitsUsed) && !confirm(`บ้าน ${member.houseNo} ใช้น้ำ ${unitsUsed} หน่วย ซึ่งสูงผิดปกติเมื่อเทียบกับที่ผ่านมา\nตรวจเลขมิเตอร์ ${curr} แล้วใช่หรือไม่?`)) return;
+  const curr = Number(currRaw), unitsUsed = curr - Number(member.lastMeter || 0);
+  if (unitsUsed >= 0 && isUnusualUsage(member, unitsUsed) && !confirm(`บ้าน ${member.houseNo} ใช้น้ำ ${unitsUsed} หน่วย ซึ่งสูงผิดปกติเมื่อเทียบกับที่ผ่านมา\nตรวจเลขมิเตอร์ ${curr} แล้วใช่หรือไม่?`)) return;
 
-  if (!appSettings().billingEnabled || isCycleClosed(key)) { paintBillingGate(); showToast('ไม่สามารถออกบิลรอบนี้ได้ (ปิดการออกบิลหรือปิดรอบแล้ว)', 'error'); return; }
-  const calc = recalcNewBill();
-  const billId = `BILL-${billingCycle.y}${billingCycle.m}-${Date.now()}`;
-  let res;
-  try {
-    // ยอดเงินคำนวณซ้ำที่เซิร์ฟเวอร์จากอัตราของรอบบิล — ค่าที่ส่งไปใช้แสดงผลเท่านั้น
-    res = await waterApiRequest('saveBill', { data: {
-      bill_id: billId, billing_month: key, house_no: member.houseNo, user_id: member.userId || member.id, full_name: member.fullName,
-      prev_meter: prev, curr_meter: curr
-    } }, '', { toast: false });
-  } catch (error) {
-    showToast(error.message || 'ออกบิลไม่สำเร็จ', 'error');
-    if (error.code || /ไปแล้ว|ไม่ตรงกับ|รีเฟรช/.test(error.message || '')) loadAppData({ manual: false });  // ข้อมูลหน้าจอเก่ากว่าเซิร์ฟเวอร์ → ดึงใหม่
+  const result = await createBillForMember(member, curr, { busyButton: e.submitter || null });
+  if (!result.ok) {
+    showToast(`บ้าน ${member.houseNo}: ${result.message}`, 'error');
+    if (result.already) paintBillingCycle(false);
     return;
   }
-  const sb = (res && res.bill) || {};
-  const total = sb.total_amount !== undefined ? waterNum(sb.total_amount) : calc.totalAmount;
-  member.lastMeter = curr;
-  appState.bills.unshift({
-    billId: String(sb.bill_id || billId), billingMonth: key, houseNo: member.houseNo, userId: member.userId || member.id, memberName: member.fullName, fullName: member.fullName,
-    prevMeter: prev, currMeter: curr, units: sb.units !== undefined ? waterNum(sb.units) : calc.units,
-    waterCost: sb.water_cost !== undefined ? waterNum(sb.water_cost) : calc.waterCost,
-    serviceFee: waterNum(sb.service_fee), meterFee: waterNum(sb.meter_fee),
-    vat: sb.vat !== undefined ? waterNum(sb.vat) : calc.vat, totalAmount: total, status: 'รอชำระเงิน', slipUrl: '', paidDate: '', paymentMethod: '', slipRef: '', collectedBy: '', verifiedBy: '',
-    issuedBy: currentUser.fullName, createdBy: currentUser.fullName
-  });
-  if (res && res.auto_closed) {
-    appState.settings.closedCycles = [...new Set([...(appState.settings.closedCycles || []), key])];
-    showToast(`ออกบิลครบทุกบ้านแล้ว ระบบปิดรอบ ${cycleLabel(key)} อัตโนมัติ`, 'info');
-    paintBillingGate();
-  }
-  calc.totalAmount = total;
-  showToast(`ออกบิลบ้าน ${member.houseNo} สำเร็จ · ${formatMoney(calc.totalAmount)} บาท`, 'success');
-  document.getElementById('bill-curr').value = '';
-  document.getElementById('bill-member-select').value = '';
-  document.getElementById('bill-prev').value = 0;
-  recalcNewBill();
-  paintBillingCycle(false);
+  showToast(`ออกบิลบ้าน ${member.houseNo} สำเร็จ · ${formatMoney(result.bill.totalAmount)} บาท`, 'success');
   document.getElementById('unbilled-search').value = '';
+  paintBillingCycle(false);
+  // ไปบ้านถัดไปที่ยังไม่ออกบิลทันที ไม่ต้องกลับไปคลิกเลือกเอง
+  const next = nextUnbilledAfter(member.houseNo);
+  if (next) selectBillMember(next.id, true);
+  else { document.getElementById('bill-member-select').value = ''; onSelectMemberForBill(); }
+}
+
+/* บ้านถัดไป (เรียงตามบ้านเลขที่) ที่ยังไม่ออกบิลในรอบนี้ */
+function nextUnbilledAfter(houseNo) {
+  const map = billsByHouse(currentCycleKey());
+  const list = [...appState.members].filter((m) => m.active !== false && !map.has(String(m.houseNo).trim()))
+    .sort((a, b) => String(a.houseNo).localeCompare(String(b.houseNo), 'th', { numeric: true }));
+  return list.find((m) => String(m.houseNo).localeCompare(String(houseNo), 'th', { numeric: true }) > 0) || list[0] || null;
 }
 
 /* ---------- 4. รายการบิล / รับเงินสด / ชำระเงิน ---------- */

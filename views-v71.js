@@ -300,15 +300,178 @@ async function toggleCycleClosed(cycle, closed) {
 
 /* แถบสถานะในหน้าจดมิเตอร์: ปิดออกบิล / รอบปิดแล้ว → ปิดปุ่มบันทึก */
 function paintBillingGate() {
-  const form = document.getElementById('create-bill-form'); if (!form) return;
+  const slot = document.getElementById('billing-gate-slot');
+  const form = document.getElementById('create-bill-form');
+  if (!slot && !form) return;
   let gate = document.getElementById('billing-gate');
-  if (!gate) { gate = document.createElement('div'); gate.id = 'billing-gate'; form.parentNode.insertBefore(gate, form); }
+  if (!gate) { gate = document.createElement('div'); gate.id = 'billing-gate'; if (slot) slot.appendChild(gate); else form.parentNode.insertBefore(gate, form); }
   const s = appSettings(), key = currentCycleKey();
-  const msg = !s.billingEnabled ? 'ผู้ดูแลระบบปิดการออกบิลอยู่ในขณะนี้' : isCycleClosed(key) ? 'รอบบิล ' + cycleLabel(key) + ' ปิดแล้ว ออกบิลเพิ่มไม่ได้' : '';
-  gate.className = msg ? 'rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3' : '';
+  const msg = billingGateMessage();
+  gate.className = msg ? 'mt-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3' : '';
   gate.innerHTML = msg ? '<i class="fa-solid fa-lock mr-1"></i>' + esc(msg) + (isRole('admin') ? ' · <button type="button" class="underline font-semibold" onclick="navigateTo(\'set-system\')">ไปที่เปิด/ปิดระบบ</button>' : '') : '';
-  const submit = form.querySelector('button[type="submit"]');
+  const submit = form && form.querySelector('button[type="submit"]');
   if (submit) submit.disabled = !!msg;
+  document.querySelectorAll('#entry-table .qe-input').forEach((i) => { i.disabled = !!msg; });
+}
+function billingGateMessage() {
+  const s = appSettings(), key = currentCycleKey();
+  return !s.billingEnabled ? 'ผู้ดูแลระบบปิดการออกบิลอยู่ในขณะนี้' : isCycleClosed(key) ? 'รอบบิล ' + cycleLabel(key) + ' ปิดแล้ว ออกบิลเพิ่มไม่ได้' : '';
+}
+
+/* ---------- จดมิเตอร์แบบตาราง (desktop): พิมพ์เลข → Enter → ไปบ้านถัดไปทันที ----------
+   - ↑/↓ เลื่อนบ้าน, Enter บันทึก, Esc ล้างช่อง
+   - ใช้น้ำสูงผิดปกติ: เตือนในแถว แล้วกด Enter อีกครั้งเพื่อยืนยัน (ไม่มีหน้าต่างเด้ง)
+   - บ้านที่เพิ่งออกบิลยังแสดงในตาราง (เป็นสีเขียว) จนกว่าจะเปลี่ยนรอบ → ตำแหน่งแถวไม่กระโดด */
+const BILL_MODE_KEY = 'water_bill_entry_mode';
+const quickDone = new Map();          // memberId → bill ที่ออกในหน้านี้
+const quickSaving = new Set();
+let quickFilter = '';
+function billEntryMode() {
+  if (!window.matchMedia('(min-width: 1024px)').matches) return 'single';   // มือถือ/แท็บเล็ตใช้แบบทีละบ้านเสมอ
+  let m = '';
+  try { m = localStorage.getItem(BILL_MODE_KEY) || ''; } catch (e) { /* ignore */ }
+  if (m === 'table' || m === 'single') return m;
+  return 'single';   // ค่าเริ่มต้น: ทีละบ้าน (แผงจดมิเตอร์อยู่ซ้าย) — สลับเป็นตารางได้และระบบจำไว้
+}
+function setBillEntryMode(mode, initial) {
+  if (!initial) { try { localStorage.setItem(BILL_MODE_KEY, mode); } catch (e) { /* ignore */ } }
+  const table = document.getElementById('entry-table'), single = document.getElementById('entry-single');
+  if (!table || !single) return;
+  table.hidden = mode !== 'table';
+  single.hidden = mode === 'table';
+  single.classList.toggle('grid', mode !== 'table');
+  ['table', 'single'].forEach((m) => {
+    const b = document.getElementById('mode-' + m);
+    if (b) { b.classList.toggle('is-active', m === mode); b.setAttribute('aria-pressed', String(m === mode)); }
+  });
+  if (mode === 'table') { paintQuickEntry(); if (!initial) focusQuickRow(); }
+}
+function quickRows() {
+  const key = currentCycleKey(), map = billsByHouse(key);
+  const members = [...appState.members].filter((m) => m.active !== false)
+    .sort((a, b) => String(a.houseNo).localeCompare(String(b.houseNo), 'th', { numeric: true }));
+  return members.filter((m) => !map.has(String(m.houseNo).trim()) || quickDone.has(m.id));
+}
+function paintQuickEntry() {
+  const box = document.getElementById('entry-table');
+  if (!box || box.hidden) return;
+  // เก็บค่าที่กำลังพิมพ์ไว้ (ข้อมูลรีเฟรชจากเครื่องอื่นต้องไม่ลบเลขที่กรอกค้างอยู่)
+  const typed = {};
+  box.querySelectorAll('.qe-input').forEach((i) => { if (i.value !== '') typed[i.dataset.id] = i.value; });
+  const active = document.activeElement && document.activeElement.classList.contains('qe-input') ? document.activeElement.dataset.id : '';
+  const r = rateForCycle(currentCycleKey()), gated = !!billingGateMessage();
+  const rows = quickRows();
+  const pending = rows.filter((m) => !quickDone.has(m.id)).length;
+  const q = quickFilter.trim().toLowerCase();
+  const shown = q ? rows.filter((m) => [m.houseNo, m.fullName].some((v) => String(v).toLowerCase().includes(q))) : rows;
+  box.innerHTML = `
+    <header class="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3 justify-between">
+      <div><h2 class="font-bold text-base text-slate-800">รอจดมิเตอร์ <span class="text-slate-400 font-normal">(${pending} หลัง)</span></h2>
+        <p class="text-xs text-slate-500 mt-0.5">พิมพ์เลขมิเตอร์แล้วกด <kbd class="kbd">Enter</kbd> ระบบออกบิลและไปบ้านถัดไปให้ทันที · <kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> เลื่อนบ้าน · <kbd class="kbd">Esc</kbd> ล้างช่อง</p></div>
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-slate-500">อัตรารอบนี้ <b class="text-slate-700">${Number(r.pricePerUnit || 0)} บาท/หน่วย</b> + ค่าบริการ ${formatMoney(Number(r.serviceFee || 0) + Number(r.meterFee || 0))} บาท${Number(r.vatPercent) ? ' · VAT ' + Number(r.vatPercent) + '%' : ''}</span>
+        <input id="qe-search" type="search" value="${esc(quickFilter)}" oninput="quickFilter=this.value;paintQuickEntry();document.getElementById('qe-search').focus()" placeholder="ค้นหาบ้านเลขที่/ชื่อ" aria-label="ค้นหาบ้านในตาราง" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-52">
+      </div>
+    </header>
+    ${shown.length ? `<div class="qe-scroll"><table class="qe-table w-full text-sm">
+      <thead><tr><th class="w-24">บ้านเลขที่</th><th>ชื่อ-นามสกุล</th><th class="text-right w-28">มิเตอร์ครั้งก่อน</th><th class="w-40">มิเตอร์ครั้งนี้</th><th class="text-right w-20">หน่วย</th><th class="text-right w-28">ยอดเงิน</th><th class="w-64">สถานะ</th></tr></thead>
+      <tbody>${shown.map((m) => quickRowHtml(m, typed[m.id], gated)).join('')}</tbody></table></div>`
+      : `<p class="p-6 text-sm ${rows.length ? 'text-slate-400' : 'text-emerald-600'}">${rows.length ? 'ไม่พบบ้านที่ตรงกับคำค้นหา' : '<i class="fa-solid fa-circle-check mr-1"></i>ออกบิลครบทุกหลังของรอบนี้แล้ว'}</p>`}`;
+  if (active) { const el = box.querySelector(`.qe-input[data-id="${CSS.escape(active)}"]`); if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } }
+}
+function quickRowHtml(m, typed, gated) {
+  const done = quickDone.get(m.id);
+  if (done) {
+    return `<tr class="qe-row is-done" data-id="${esc(m.id)}"><td class="font-bold text-theme-primary">${esc(m.houseNo)}</td><td>${esc(m.fullName)}</td>
+      <td class="text-right font-mono text-slate-500">${done.prevMeter}</td><td class="font-mono font-bold">${done.currMeter}</td>
+      <td class="text-right font-mono">${done.units}</td><td class="text-right font-semibold">${formatMoney(done.totalAmount)}</td>
+      <td><span class="text-emerald-700 text-xs font-semibold"><i class="fa-solid fa-circle-check"></i> ออกบิลแล้ว</span>
+        <button type="button" onclick="openReceiptModal('${esc(done.billId)}')" class="ml-2 text-xs text-theme-primary underline">ใบแจ้งหนี้</button></td></tr>`;
+  }
+  return `<tr class="qe-row" data-id="${esc(m.id)}"><td class="font-bold text-theme-primary">${esc(m.houseNo)}</td><td>${esc(m.fullName)}</td>
+    <td class="text-right font-mono text-slate-500">${m.lastMeter}</td>
+    <td><input class="qe-input" data-id="${esc(m.id)}" type="text" inputmode="numeric" autocomplete="off" value="${esc(typed || '')}" ${gated ? 'disabled' : ''}
+      aria-label="เลขมิเตอร์ครั้งนี้ บ้าน ${esc(m.houseNo)}" onkeydown="onQuickKey(event)" oninput="onQuickInput(this)"></td>
+    <td class="text-right font-mono qe-units">${typed ? quickPreview(m, typed).units : '–'}</td><td class="text-right qe-total">${typed ? quickPreview(m, typed).total : '–'}</td>
+    <td class="qe-msg text-xs" aria-live="polite"></td></tr>`;
+}
+function quickPreview(m, raw) {
+  const curr = Number(String(raw).replace(/,/g, ''));
+  if (raw === '' || !isFinite(curr)) return { units: '–', total: '–' };
+  const prev = Number(m.lastMeter || 0);
+  if (curr < prev) return { units: '–', total: '–' };
+  return { units: curr - prev, total: formatMoney(previewBillTotal(prev, curr, rateForCycle(currentCycleKey()))) };
+}
+function onQuickInput(input) {
+  const row = input.closest('tr'), m = appState.members.find((x) => x.id === input.dataset.id);
+  if (!row || !m) return;
+  input.value = input.value.replace(/[^\d.,]/g, '');
+  const p = quickPreview(m, input.value);
+  row.querySelector('.qe-units').textContent = p.units;
+  row.querySelector('.qe-total').textContent = p.total;
+  delete row.dataset.warned;
+  const curr = Number(input.value.replace(/,/g, ''));
+  setQuickMsg(row, input.value !== '' && curr < Number(m.lastMeter || 0) ? 'error' : '', input.value !== '' && curr < Number(m.lastMeter || 0) ? 'น้อยกว่ามิเตอร์ครั้งก่อน' : '');
+}
+function setQuickMsg(row, tone, text) {
+  const cell = row.querySelector('.qe-msg');
+  row.classList.toggle('is-error', tone === 'error');
+  row.classList.toggle('is-warn', tone === 'warn');
+  if (cell) cell.innerHTML = text ? `<span class="${tone === 'error' ? 'text-red-600' : tone === 'warn' ? 'text-amber-700' : 'text-slate-500'}">${tone === 'busy' ? '<span class="loading-spinner" aria-hidden="true"></span> ' : ''}${esc(text)}</span>` : '';
+}
+function quickInputs() { return [...document.querySelectorAll('#entry-table .qe-input')]; }
+function focusQuickRow(memberId) {
+  const inputs = quickInputs();
+  const target = memberId ? inputs.find((i) => i.dataset.id === memberId) : inputs.find((i) => !i.disabled);
+  if (target) { target.focus(); target.closest('tr').scrollIntoView({ block: 'nearest' }); }
+}
+function moveQuick(from, step) {
+  const inputs = quickInputs(), i = inputs.indexOf(from);
+  const next = inputs[i + step];
+  if (next) { next.focus(); next.select(); next.closest('tr').scrollIntoView({ block: 'nearest' }); }
+}
+function onQuickKey(e) {
+  const input = e.target;
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveQuick(input, 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveQuick(input, -1); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); input.value = ''; onQuickInput(input); }
+  else if (e.key === 'Enter') { e.preventDefault(); saveQuickRow(input); }
+}
+async function saveQuickRow(input) {
+  const row = input.closest('tr'), id = input.dataset.id;
+  const m = appState.members.find((x) => x.id === id);
+  if (!m || quickSaving.has(id)) return;
+  const raw = input.value.replace(/,/g, '').trim();
+  if (raw === '') { moveQuick(input, 1); return; }                 // ช่องว่าง + Enter = ข้ามบ้านนี้ไปก่อน
+  const curr = Number(raw), prev = Number(m.lastMeter || 0);
+  if (!isFinite(curr) || curr < prev) { setQuickMsg(row, 'error', 'ต้องไม่น้อยกว่า ' + prev); input.select(); return; }
+  const units = curr - prev;
+  if (isUnusualUsage(m, units) && row.dataset.warned !== raw) {
+    row.dataset.warned = raw;
+    setQuickMsg(row, 'warn', 'ใช้ ' + units + ' หน่วย สูงผิดปกติ ตรวจแล้วกด Enter อีกครั้ง');
+    return;
+  }
+  quickSaving.add(id);
+  input.readOnly = true;
+  setQuickMsg(row, 'busy', 'กำลังออกบิล…');
+  moveQuick(input, 1);                                            // ไปบ้านถัดไปทันที ไม่ต้องรอเซิร์ฟเวอร์
+  const result = await createBillForMember(m, curr);
+  quickSaving.delete(id);
+  if (!result.ok) {
+    input.readOnly = false;
+    setQuickMsg(row, 'error', result.message);
+    if (result.already) showToast(`บ้าน ${m.houseNo} ${result.message}`, 'info');
+    return;
+  }
+  quickDone.set(id, result.bill);
+  const fresh = document.createElement('tbody');
+  fresh.innerHTML = quickRowHtml(m, '', false);
+  row.replaceWith(fresh.firstElementChild);
+  paintBillingCycle(false);   // อัปเดตแถบความคืบหน้า/รายการ (ค่าที่กำลังพิมพ์และโฟกัสถูกเก็บไว้)
+}
+function updateQuickHeader() {
+  const h = document.querySelector('#entry-table h2 span');
+  if (h) h.textContent = '(' + quickRows().filter((m) => !quickDone.has(m.id)).length + ' หลัง)';
 }
 
 /* ---------- 5) อัตราค่าน้ำตามรอบ ---------- */

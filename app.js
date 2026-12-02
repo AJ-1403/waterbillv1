@@ -598,6 +598,12 @@ function recalcNewBill() {
   const curr = Number(document.getElementById('bill-curr').value || 0);
   const units = Math.max(0, curr - prev);
   document.getElementById('bill-units').value = units;
+  const hint = document.getElementById('bill-curr-hint'), raw = document.getElementById('bill-curr').value;
+  if (hint) {
+    const low = raw !== '' && curr < prev;
+    hint.className = 'text-xs -mt-2 min-h-[1rem] ' + (low ? 'text-red-600' : 'text-slate-400');
+    hint.textContent = low ? 'น้อยกว่ามิเตอร์ครั้งก่อน (' + prev + ') กรุณาตรวจอีกครั้ง' : '';
+  }
 
   // ใช้อัตราที่มีผลในรอบบิลที่เลือก (ยอดจริงคำนวณซ้ำที่เซิร์ฟเวอร์อีกครั้ง)
   const rate = (typeof rateForCycle === 'function' && typeof currentCycleKey === 'function') ? rateForCycle(currentCycleKey()) : appState.rates;
