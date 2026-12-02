@@ -171,7 +171,7 @@ function kpiCard({ label, value, sub, icon, tone = 'slate', onclick = '' }) {
   const close = onclick ? 'button' : 'div';
   return `<${tag} class="kpi-card text-left bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80 w-full">
     <div class="flex items-center justify-between text-slate-500 text-xs"><span>${label}</span><span class="w-8 h-8 rounded-lg ${tones[tone]} flex items-center justify-center"><i class="fa-solid ${icon}" aria-hidden="true"></i></span></div>
-    <div class="text-xl font-bold text-slate-800 mt-2">${value}</div>
+    <div class="fit-money text-xl font-bold text-slate-800 mt-2">${value}</div>
     <div class="text-[11px] text-slate-400 mt-1">${sub || ''}</div></${close}>`;
 }
 
@@ -307,7 +307,7 @@ function renderMemberHome(container) {
   let hero;
   if (due.length) {
     hero = `<div class="text-xs opacity-80">ยอดที่ต้องชำระ</div>
-      <div class="text-4xl font-extrabold mt-1">${formatMoney(dueSum)} <span class="text-lg font-semibold">บาท</span></div>
+      <div class="fit-money text-4xl font-extrabold mt-1">${formatMoney(dueSum)} <span class="text-lg font-semibold">บาท</span></div>
       <div class="text-sm opacity-90 mt-1">${due.length === 1 ? 'บิลรอบ ' + escapeHtml(cycleLabel(normMonth(due[0].billingMonth))) : due.length + ' บิลที่ยังไม่ชำระ'}</div>
       <button type="button" onclick="${due.length === 1 ? `openMemberPayModal('${due[0].billId}')` : "navigateTo('billing-unpaid')"}" class="hero-btn mt-4"><i class="fa-solid fa-credit-card"></i> ${due.length === 1 ? 'ชำระเงิน' : 'ดูบิลที่ต้องชำระ'}</button>`;
   } else if (pending.length) {
@@ -398,7 +398,7 @@ function renderBillingCreateView(container) {
             <div class="flex justify-between text-slate-600"><span>ค่าน้ำ</span><span id="calc-water" class="font-semibold tabular-nums">0.00 บาท</span></div>
             <div class="flex justify-between text-slate-600"><span>ค่าบริการ + ค่ารักษามิเตอร์</span><span id="calc-fee" class="font-semibold tabular-nums">0.00 บาท</span></div>
             <div class="flex justify-between text-slate-600"><span>VAT</span><span id="calc-vat" class="font-semibold tabular-nums">0.00 บาท</span></div>
-            <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-slate-200"><span class="font-bold text-slate-800 text-sm">ยอดชำระสุทธิ</span><span id="calc-total" class="text-2xl font-extrabold text-theme-primary tabular-nums">0.00 บาท</span></div>
+            <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-slate-200"><span class="font-bold text-slate-800 text-sm">ยอดชำระสุทธิ</span><span id="calc-total" class="fit-money min-w-0 text-right text-2xl font-extrabold text-theme-primary tabular-nums">0.00 บาท</span></div>
           </div>
           <div class="flex gap-2">
             <button type="submit" class="grow bg-theme-primary hover:bg-theme-primary-hover disabled:opacity-50 text-white font-semibold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
@@ -658,7 +658,7 @@ function renderBillCard(b) {
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0"><div class="text-[11px] text-slate-400">รอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}</div>
         <div class="font-bold text-slate-800 truncate">บ้าน ${escapeHtml(b.houseNo)} · ${escapeHtml(b.memberName)}</div></div>
-      <div class="text-right shrink-0"><div class="text-lg font-extrabold text-slate-900">${formatMoney(b.totalAmount)}<span class="text-xs font-semibold"> ฿</span></div>${statusBadge(b.status)}</div>
+      <div class="text-right shrink-0"><div class="text-lg font-extrabold text-slate-900 whitespace-nowrap tabular-nums">${formatMoney(b.totalAmount)}<span class="text-xs font-semibold"> ฿</span></div>${statusBadge(b.status)}</div>
     </div>
     <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-x-4 gap-y-0.5"><span>มิเตอร์ ${b.prevMeter} → ${b.currMeter}</span><span>ใช้ ${b.units} หน่วย</span>${b.paidDate ? `<span>ชำระ ${escapeHtml(b.paidDate)}</span>` : ''}</div>
     <div class="flex flex-wrap gap-2 mt-3">${billActions(b, true)}</div>
@@ -733,7 +733,7 @@ function openCashReceiveModal(billId) {
       <div class="bg-theme-light rounded-xl p-3.5 text-sm">
         <div class="font-bold text-slate-800">บ้านเลขที่ ${escapeHtml(b.houseNo)} · ${escapeHtml(b.memberName)}</div>
         <div class="text-xs text-slate-500">บิล ${escapeHtml(b.billId)} · รอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}</div>
-        <div class="text-2xl font-extrabold text-theme-primary mt-1">${formatMoney(due)} <span class="text-sm">บาท</span></div>
+        <div class="fit-money text-2xl font-extrabold text-theme-primary mt-1">${formatMoney(due)} <span class="text-sm">บาท</span></div>
       </div>
       <form id="cash-form" class="space-y-3 text-sm" novalidate>
         <div><label class="block text-xs font-semibold mb-1" for="cash-received">จำนวนเงินที่รับ (บาท)</label>

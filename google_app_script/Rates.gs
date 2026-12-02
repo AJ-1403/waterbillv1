@@ -104,8 +104,10 @@ function saveRateSchedule(user, data) {
     const row = table.headers.map(h => rec[h] !== undefined ? rec[h] : '');
     if (editRow > 0) sheet.getRange(editRow + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
     else sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+    const describe = (r) => 'เริ่มรอบ ' + normalizeBillingMonth(r.effective_cycle) + ': ' + r.price_per_unit + ' บาท/หน่วย, ค่าบริการ ' + r.service_fee + ', ค่ารักษามิเตอร์ ' + r.meter_fee + ', VAT ' + r.vat_percent + '%';
+    const before = editRow > 0 ? rowToObject(table.headers, table.values[editRow]) : null;
     appendAuditRow(user, editRow > 0 ? 'แก้ไขอัตราค่าน้ำ' : 'ตั้งอัตราค่าน้ำใหม่',
-      'เริ่มรอบ ' + eff + ': ' + rec.price_per_unit + ' บาท/หน่วย, ค่าบริการ ' + rec.service_fee + ', ค่ารักษามิเตอร์ ' + rec.meter_fee + ', VAT ' + rec.vat_percent + '%');
+      (before ? 'เดิม ' + describe(before) + ' → ใหม่ ' : '') + describe(rec));
     return { status: 'success', rate: normalizeRate(rec) };
   });
 }

@@ -475,63 +475,157 @@ function updateQuickHeader() {
 }
 
 /* ---------- 5) อัตราค่าน้ำตามรอบ ---------- */
-function renderRatesMasterView(container) {
-  if (!isRole('admin')) { container.innerHTML = '<p class="p-6">ไม่มีสิทธิ์เข้าถึง</p>'; return; }
+/* ข้อมูลรอบสำหรับหน้าอัตรา: รอบแรกที่ยังตั้ง/แก้อัตราได้ = รอบถัดจากรอบล่าสุดที่ออกบิลแล้ว */
+function rateContext() {
   const nowKey = nowCycle().m + '/' + nowCycle().y, nowN = cycleNumOf(nowKey);
   const latest = latestBilledCycleNum();
   const minN = latest ? nextCycleNum(latest) : nowN;
-  const current = rateForCycle(nowKey);
+  return { nowKey, nowN, latest, minN, current: rateForCycle(nowKey) };
+}
+function rateLocked(r, ctx) { return !r.id || r.id === 'LEGACY' || (ctx.latest && cycleNumOf(r.effectiveCycle) <= ctx.latest); }
+function rateExample(r) { return formatMoney(previewBillTotal(0, 10, r)); }
+function rateValuesHtml(r) {
+  const cell = (label, value) => `<div class="min-w-0"><div class="text-[11px] text-slate-500">${label}</div><div class="fit-money font-bold text-slate-800">${value}</div></div>`;
+  return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2">
+    ${cell('ค่าน้ำ/หน่วย', formatMoney(r.pricePerUnit) + ' ฿')}${cell('ค่าบริการ', formatMoney(r.serviceFee) + ' ฿')}
+    ${cell('ค่ารักษามิเตอร์', formatMoney(r.meterFee) + ' ฿')}${cell('VAT', Number(r.vatPercent) + '%')}</div>`;
+}
+let rateEditing = null;   // { id?: string, base: rate, effective: 'MM/YYYY', note } — null = ตั้งอัตราใหม่จากอัตราปัจจุบัน
+
+function renderRatesMasterView(container) {
+  if (!isRole('admin')) { container.innerHTML = '<p class="p-6">ไม่มีสิทธิ์เข้าถึง</p>'; return; }
+  const ctx = rateContext();
   const sched = [...(appState.rateSchedule || [])].sort((a, b) => cycleNumOf(b.effectiveCycle) - cycleNumOf(a.effectiveCycle));
-  const options = []; for (let n = minN, i = 0; i < 24; i++, n = nextCycleNum(n)) options.push(cycleFromNum(n));
-  const ex = (r) => { const units = 10, water = units * r.pricePerUnit, sub = water + Number(r.serviceFee) + Number(r.meterFee); return formatMoney(sub + sub * r.vatPercent / 100); };
+  const status = (r) => {
+    const n = cycleNumOf(r.effectiveCycle);
+    if (r === ctx.current || (r.id && r.id === ctx.current.id)) return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">ใช้อยู่ตอนนี้</span>';
+    if (n > ctx.nowN) return '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold whitespace-nowrap">รอเริ่มใช้</span>';
+    return '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold whitespace-nowrap">เคยใช้</span>';
+  };
   container.innerHTML = `
-    <div class="grid gap-4 lg:grid-cols-12">
-      <div class="lg:col-span-5 space-y-4">
-        ${sectionCard(`<div class="text-xs text-slate-500">อัตราที่ใช้กับรอบปัจจุบัน (${esc(cycleLabel(nowKey))})</div>
-          <div class="text-3xl font-extrabold text-theme-primary mt-1">${current.pricePerUnit} <span class="text-base font-semibold">บาท/หน่วย</span></div>
-          <div class="text-xs text-slate-600 mt-1">ค่าบริการ ${formatMoney(current.serviceFee)} · ค่ารักษามิเตอร์ ${formatMoney(current.meterFee)} · VAT ${current.vatPercent}%</div>
-          <div class="text-[11px] text-slate-400 mt-1">ตัวอย่าง: ใช้น้ำ 10 หน่วย = ${ex(current)} บาท</div>`)}
-        ${sectionCard(`<h2 class="font-bold text-base text-slate-800 border-b pb-2 mb-3">ตั้งอัตราใหม่ล่วงหน้า</h2>
-          <form id="rate-form" class="space-y-3 text-sm" novalidate>
-            <div><label class="block text-xs font-semibold mb-1" for="rate-eff">เริ่มใช้ตั้งแต่รอบบิล *</label>
-              <select id="rate-eff" class="w-full border rounded-xl p-2.5">${options.map((c) => `<option value="${c}">${esc(cycleLabel(c))}</option>`).join('')}</select>
-              <p class="text-[11px] text-slate-500 mt-1">${latest ? 'รอบล่าสุดที่ออกบิลแล้วคือ ' + esc(cycleLabel(cycleFromNum(latest))) + ' — อัตราใหม่เริ่มได้ตั้งแต่รอบถัดไป บิลที่ออกแล้วจะไม่เปลี่ยนย้อนหลัง' : 'ยังไม่มีบิลในระบบ'}</p></div>
-            <div><label class="block text-xs font-semibold mb-1" for="rate-unit">ค่าน้ำต่อหน่วย (บาท) *</label><input id="rate-unit" type="number" step="0.01" min="0" inputmode="decimal" value="${current.pricePerUnit}" class="w-full border rounded-xl p-2.5 font-bold"></div>
-            <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1" for="rate-svc">ค่าบริการ (บาท)</label><input id="rate-svc" type="number" step="0.01" min="0" value="${current.serviceFee}" class="w-full border rounded-xl p-2.5"></div>
-              <div><label class="block text-xs font-semibold mb-1" for="rate-meter">ค่ารักษามิเตอร์ (บาท)</label><input id="rate-meter" type="number" step="0.01" min="0" value="${current.meterFee}" class="w-full border rounded-xl p-2.5"></div>
-            </div>
-            <div><label class="block text-xs font-semibold mb-1" for="rate-vat">VAT (%)</label><input id="rate-vat" type="number" step="0.01" min="0" max="30" value="${current.vatPercent}" class="w-full border rounded-xl p-2.5"></div>
-            <div><label class="block text-xs font-semibold mb-1" for="rate-note">หมายเหตุ / มติที่ประชุม</label><input id="rate-note" maxlength="200" class="w-full border rounded-xl p-2.5" placeholder="เช่น มติกรรมการ ครั้งที่ 5/2569"></div>
-            <button type="submit" class="w-full bg-theme-primary text-white font-semibold py-2.5 rounded-xl">บันทึกอัตราใหม่</button>
-          </form>`)}
+    <div class="grid gap-4 lg:grid-cols-12 items-start">
+      <div class="lg:col-span-5 space-y-4 min-w-0">
+        ${sectionCard(`<div class="flex items-start justify-between gap-3">
+            <div class="min-w-0"><div class="text-xs text-slate-500">อัตราที่ใช้กับรอบ ${esc(cycleLabel(ctx.nowKey))}</div>
+              <div class="fit-money text-3xl font-extrabold text-theme-primary mt-1">${formatMoney(ctx.current.pricePerUnit)} <span class="text-base font-semibold">บาท/หน่วย</span></div></div>
+            <button type="button" onclick="openRateEditor('${esc(ctx.current.id || '')}')" class="shrink-0 px-3 py-2 rounded-xl bg-theme-light text-theme-primary text-xs font-semibold"><i class="fa-solid fa-pen" aria-hidden="true"></i> แก้ไขอัตรา</button>
+          </div>
+          <div class="mt-3 pt-3 border-t border-slate-100">${rateValuesHtml(ctx.current)}</div>
+          <p class="text-[11px] text-slate-400 mt-2">ตัวอย่าง: ใช้น้ำ 10 หน่วย = ${rateExample(ctx.current)} บาท</p>`)}
+        <div id="rate-editor">${rateEditorHtml(ctx)}</div>
       </div>
-      ${sectionCard(`<h2 class="font-bold text-base text-slate-800 mb-3">ตารางอัตราค่าน้ำ</h2>
-        <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm"><thead><tr class="bg-slate-50 text-slate-600"><th class="p-2.5">เริ่มใช้รอบ</th><th class="p-2.5 text-right">บาท/หน่วย</th><th class="p-2.5 text-right">ค่าบริการ+มิเตอร์</th><th class="p-2.5 text-right">VAT</th><th class="p-2.5">สถานะ</th><th class="p-2.5"></th></tr></thead><tbody class="divide-y">
-        ${sched.map((r) => { const n = cycleNumOf(r.effectiveCycle), isCurrent = r === current || (r.id && r.id === current.id), future = n > nowN, locked = latest && n <= latest;
-          return `<tr><td class="p-2.5 font-semibold">${esc(r.effectiveCycle === '01/2500' ? 'อัตราเริ่มต้น' : cycleLabel(r.effectiveCycle))}<div class="text-[11px] text-slate-400 font-normal">${esc(r.note || '')}${r.createdBy ? ' · ' + esc(r.createdBy) : ''}</div></td>
-          <td class="p-2.5 text-right font-bold">${r.pricePerUnit}</td><td class="p-2.5 text-right">${formatMoney(Number(r.serviceFee) + Number(r.meterFee))}</td><td class="p-2.5 text-right">${r.vatPercent}%</td>
-          <td class="p-2.5">${isCurrent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">ใช้อยู่</span>' : future ? '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold">รอเริ่มใช้</span>' : '<span class="text-[11px] text-slate-400">อดีต</span>'}</td>
-          <td class="p-2.5 text-right">${!locked && r.id && r.id !== 'LEGACY' ? `<button type="button" onclick="deleteRate('${esc(r.id)}')" class="text-xs text-red-600">ลบ</button>` : '<i class="fa-solid fa-lock text-slate-300" title="ใช้กับบิลที่ออกแล้ว"></i>'}</td></tr>`; }).join('')}
-        </tbody></table></div>`, 'lg:col-span-7')}
+      <div class="lg:col-span-7 min-w-0">
+        ${sectionCard(`<div class="flex items-center justify-between gap-2 mb-3"><h2 class="font-bold text-base text-slate-800">ตารางอัตราค่าน้ำ</h2>
+            <span class="text-[11px] text-slate-500">${ctx.latest ? 'ออกบิลล่าสุดรอบ ' + esc(cycleLabel(cycleFromNum(ctx.latest))) : 'ยังไม่มีบิล'}</span></div>
+          <ul class="space-y-3">${sched.map((r) => {
+            const locked = rateLocked(r, ctx);
+            return `<li class="rounded-xl border ${rateEditing && rateEditing.id && rateEditing.id === r.id ? 'border-theme-primary ring-2 ring-theme-light' : 'border-slate-200'} p-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0"><span class="font-semibold text-slate-800">${esc(r.effectiveCycle === '01/2500' ? 'อัตราเริ่มต้น' : 'เริ่มรอบ ' + cycleLabel(r.effectiveCycle))}</span>${status(r)}</div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="openRateEditor('${esc(r.id || '')}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold"><i class="fa-solid fa-pen" aria-hidden="true"></i> แก้ไข</button>
+                  ${locked ? '<span class="px-2 text-slate-300" title="ใช้กับบิลที่ออกแล้ว แก้ย้อนหลังไม่ได้"><i class="fa-solid fa-lock" aria-hidden="true"></i><span class="sr-only">ล็อก</span></span>'
+                    : `<button type="button" onclick="deleteRate('${esc(r.id)}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">ลบ</button>`}
+                </div>
+              </div>
+              <div class="mt-2.5">${rateValuesHtml(r)}</div>
+              ${r.note || r.createdBy ? `<p class="text-[11px] text-slate-400 mt-2 break-words">${esc(r.note || '')}${r.note && r.createdBy ? ' · ' : ''}${r.createdBy ? 'โดย ' + esc(r.createdBy) : ''}</p>` : ''}
+            </li>`; }).join('')}</ul>`)}
+      </div>
     </div>`;
-  document.getElementById('rate-form').addEventListener('submit', async (e) => {
+  bindRateForm();
+}
+
+function rateEditorHtml(ctx) {
+  const ed = rateEditing;
+  const base = ed ? ed.base : ctx.current;
+  const editingId = ed && ed.id ? ed.id : '';
+  const options = [];
+  for (let n = ctx.minN, i = 0; i < 24; i++, n = nextCycleNum(n)) options.push(cycleFromNum(n));
+  const eff = ed ? ed.effective : options[0];
+  if (eff && !options.includes(eff)) options.unshift(eff);
+  const title = editingId ? 'แก้ไขอัตราที่เริ่มรอบ ' + cycleLabel(base.effectiveCycle) : ed ? 'แก้ไขอัตรา (มีผลรอบถัดไป)' : 'ตั้งอัตราใหม่ล่วงหน้า';
+  const num = (id, label, value, extra = '') => `<div class="min-w-0"><label class="block text-xs font-semibold mb-1" for="${id}">${label}</label><input id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${esc(value)}" oninput="previewRateForm()" ${extra} class="w-full border border-slate-300 rounded-xl p-2.5 tabular-nums"></div>`;
+  return sectionCard(`<div class="flex items-center justify-between gap-2 border-b pb-2 mb-3">
+      <h2 class="font-bold text-base text-slate-800 min-w-0">${esc(title)}</h2>
+      ${ed ? '<button type="button" onclick="cancelRateEdit()" class="shrink-0 text-xs text-slate-500 underline">ยกเลิก</button>' : ''}</div>
+    ${ed && ed.info ? `<p class="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-2.5 mb-3"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${esc(ed.info)}</p>` : ''}
+    <form id="rate-form" class="space-y-3 text-sm" novalidate>
+      <input type="hidden" id="rate-id" value="${esc(editingId)}">
+      <div><label class="block text-xs font-semibold mb-1" for="rate-eff">เริ่มใช้ตั้งแต่รอบบิล *</label>
+        <select id="rate-eff" class="w-full border border-slate-300 rounded-xl p-2.5">${options.map((c) => `<option value="${c}" ${c === eff ? 'selected' : ''}>${esc(cycleLabel(c))}</option>`).join('')}</select>
+        <p class="text-[11px] text-slate-500 mt-1">${ctx.latest ? 'บิลที่ออกแล้วถึงรอบ ' + esc(cycleLabel(cycleFromNum(ctx.latest))) + ' จะไม่เปลี่ยนย้อนหลัง' : 'ยังไม่มีบิลในระบบ'}</p></div>
+      <div class="grid grid-cols-2 gap-3">
+        ${num('rate-unit', 'ค่าน้ำต่อหน่วย (บาท) *', base.pricePerUnit, 'required')}
+        ${num('rate-vat', 'VAT (%)', base.vatPercent)}
+        ${num('rate-svc', 'ค่าบริการ (บาท)', base.serviceFee)}
+        ${num('rate-meter', 'ค่ารักษามิเตอร์ (บาท)', base.meterFee)}
+      </div>
+      <div><label class="block text-xs font-semibold mb-1" for="rate-note">หมายเหตุ / มติที่ประชุม</label><input id="rate-note" maxlength="200" value="${esc(ed && ed.note !== undefined ? ed.note : '')}" class="w-full border border-slate-300 rounded-xl p-2.5" placeholder="เช่น มติกรรมการ ครั้งที่ 5/2569"></div>
+      <p id="rate-preview" class="text-xs text-slate-600 bg-slate-50 rounded-lg p-2.5"></p>
+      <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-2.5 rounded-xl">${editingId ? 'บันทึกการแก้ไข' : 'บันทึกอัตรา'}</button>
+    </form>`);
+}
+
+function readRateForm() {
+  const v = (id) => String(document.getElementById(id).value || '').replace(/,/g, '').trim();
+  return { rate_id: document.getElementById('rate-id').value || '', effective_cycle: document.getElementById('rate-eff').value,
+    price_per_unit: v('rate-unit'), service_fee: v('rate-svc') || '0', meter_fee: v('rate-meter') || '0', vat_percent: v('rate-vat') || '0',
+    note: document.getElementById('rate-note').value.trim() };
+}
+function previewRateForm() {
+  const d = readRateForm(), el = document.getElementById('rate-preview');
+  if (!el) return;
+  const bad = ['price_per_unit', 'service_fee', 'meter_fee', 'vat_percent'].some((k) => d[k] === '' || !isFinite(Number(d[k])) || Number(d[k]) < 0);
+  el.textContent = bad ? 'กรุณากรอกตัวเลขตั้งแต่ 0 ขึ้นไป' : 'ตัวอย่าง: ใช้น้ำ 10 หน่วย = ' + rateExample({ pricePerUnit: Number(d.price_per_unit), serviceFee: Number(d.service_fee), meterFee: Number(d.meter_fee), vatPercent: Number(d.vat_percent) }) + ' บาท';
+  el.className = 'text-xs rounded-lg p-2.5 ' + (bad ? 'bg-red-50 text-red-700' : 'bg-slate-50 text-slate-600');
+}
+function bindRateForm() {
+  const form = document.getElementById('rate-form');
+  if (!form) return;
+  previewRateForm();
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const data = { effective_cycle: document.getElementById('rate-eff').value, price_per_unit: document.getElementById('rate-unit').value,
-      service_fee: document.getElementById('rate-svc').value || 0, meter_fee: document.getElementById('rate-meter').value || 0,
-      vat_percent: document.getElementById('rate-vat').value || 0, note: document.getElementById('rate-note').value.trim() };
-    if (data.price_per_unit === '' || Number(data.price_per_unit) < 0) { showToast('กรุณากรอกค่าน้ำต่อหน่วย', 'error'); return; }
-    if (!confirm('ตั้งอัตรา ' + data.price_per_unit + ' บาท/หน่วย เริ่มรอบ ' + cycleLabel(data.effective_cycle) + '?')) return;
-    await waterApiRequest('saveRateSchedule', { data });
-    showToast('บันทึกอัตราใหม่แล้ว มีผลตั้งแต่รอบ ' + cycleLabel(data.effective_cycle), 'success');
+    const data = readRateForm();
+    if (['price_per_unit', 'service_fee', 'meter_fee', 'vat_percent'].some((k) => data[k] === '' || !isFinite(Number(data[k])) || Number(data[k]) < 0)) { showToast('กรุณากรอกตัวเลขตั้งแต่ 0 ขึ้นไป', 'error'); return; }
+    if (Number(data.vat_percent) > 30) { showToast('VAT ต้องไม่เกิน 30%', 'error'); return; }
+    const msg = (data.rate_id ? 'บันทึกการแก้ไข' : 'ตั้ง') + 'อัตรา ' + data.price_per_unit + ' บาท/หน่วย เริ่มรอบ ' + cycleLabel(data.effective_cycle) + '?';
+    if (!confirm(msg)) return;
+    try {
+      await waterApiRequest('saveRateSchedule', { data }, '', { busyButton: e.submitter });
+    } catch (err) { if (err.code === 'RATE_CONFLICT') refreshSoon(); return; }
+    rateEditing = null;
+    showToast((data.rate_id ? 'แก้ไขอัตราแล้ว' : 'บันทึกอัตราใหม่แล้ว') + ' มีผลตั้งแต่รอบ ' + cycleLabel(data.effective_cycle), 'success');
     await loadAppData();
+    rerender();
   });
 }
+/* แก้ไขอัตรา: ถ้ายังไม่มีบิลในรอบที่อัตรานี้มีผล → แก้ที่รายการเดิม
+   ถ้าใช้กับบิลที่ออกแล้ว → แก้ย้อนหลังไม่ได้ จึงตั้งเป็นอัตราใหม่ที่เริ่มรอบถัดไป (ถ้ามีอัตราของรอบนั้นอยู่แล้วจะแก้รายการนั้นแทน) */
+function openRateEditor(id) {
+  const ctx = rateContext();
+  const r = (appState.rateSchedule || []).find((x) => x.id === id) || ctx.current;
+  if (!rateLocked(r, ctx)) {
+    rateEditing = { id: r.id, base: r, effective: normMonth(r.effectiveCycle), note: r.note };
+  } else {
+    const target = cycleFromNum(ctx.minN);
+    const existing = (appState.rateSchedule || []).find((x) => normMonth(x.effectiveCycle) === target);
+    rateEditing = existing
+      ? { id: existing.id, base: existing, effective: target, note: existing.note, info: 'อัตราเดิมใช้กับบิลที่ออกแล้ว จึงแก้อัตราที่เริ่มรอบ ' + cycleLabel(target) + ' แทน' }
+      : { base: r, effective: target, note: '', info: 'อัตรานี้ใช้กับบิลที่ออกแล้ว แก้ย้อนหลังไม่ได้ — ค่าที่แก้จะเริ่มใช้ตั้งแต่รอบ ' + cycleLabel(target) + ' บิลเดิมไม่เปลี่ยน' };
+  }
+  rerender();
+  const box = document.getElementById('rate-editor');
+  if (box) { box.scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => { const i = document.getElementById('rate-unit'); if (i) i.focus({ preventScroll: true }); }, 300); }
+}
+function cancelRateEdit() { rateEditing = null; rerender(); }
 async function deleteRate(id) {
-  if (!confirm('ลบอัตรานี้? (รอบที่เคยใช้อัตรานี้จะกลับไปใช้อัตราก่อนหน้า)')) return;
+  if (!confirm('ลบอัตรานี้? (รอบที่จะใช้อัตรานี้จะกลับไปใช้อัตราก่อนหน้า)')) return;
   await waterApiRequest('deleteRateSchedule', { rate_id: id });
+  if (rateEditing && rateEditing.id === id) rateEditing = null;
   showToast('ลบอัตราแล้ว', 'success');
   await loadAppData();
+  rerender();
 }
 
 /* ---------- 6) Admin แก้ไข/ลบข้อมูลการเงิน ---------- */
@@ -903,7 +997,7 @@ function openMemberPayModal(billId) {
         <button type="button" onclick="closeModal()" class="text-slate-400 p-1" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="text-center">
         <div class="text-xs text-slate-500">ยอดที่ต้องชำระ · รอบ ${esc(cycleLabel(normMonth(b.billingMonth)))}</div>
-        <div class="text-3xl font-extrabold text-theme-primary">${formatMoney(b.totalAmount)} <span class="text-base">บาท</span></div>
+        <div class="fit-money text-3xl font-extrabold text-theme-primary">${formatMoney(b.totalAmount)} <span class="text-base">บาท</span></div>
       </div>
       <div class="bg-theme-light border border-theme-light p-3.5 rounded-xl text-sm space-y-2">
         <div class="font-bold text-theme-primary">${esc(bank.bankName)}</div>
@@ -980,3 +1074,25 @@ function resetTurnstile() {
 }
 function getTurnstileToken() { return turnstileToken; }
 window.addEventListener('DOMContentLoaded', initTurnstile);
+
+/* ---------- ตัวเลขเงินไม่ล้นจอ ----------
+   องค์ประกอบที่มี class "fit-money" จะแสดงบรรทัดเดียว และย่อขนาดตัวอักษรลงอัตโนมัติ (ไม่ต่ำกว่า 55%)
+   เมื่อยอดเงินยาวเกินความกว้างของการ์ด — ตัวเลขครบทุกหลัก ไม่ถูกตัดทศนิยม */
+function fitMoneyElements(root) {
+  (root || document).querySelectorAll('.fit-money').forEach((el) => {
+    el.style.fontSize = '';
+    const width = el.clientWidth;
+    if (!width || el.scrollWidth <= width) return;
+    const base = parseFloat(getComputedStyle(el).fontSize);
+    let size = base;
+    while (el.scrollWidth > el.clientWidth && size > base * 0.55) { size -= 1; el.style.fontSize = size + 'px'; }
+  });
+}
+let fitMoneyQueued = false;
+function queueFitMoney() {
+  if (fitMoneyQueued) return;
+  fitMoneyQueued = true;
+  requestAnimationFrame(() => { fitMoneyQueued = false; fitMoneyElements(); });
+}
+new MutationObserver(queueFitMoney).observe(document.body, { childList: true, subtree: true, characterData: true });
+window.addEventListener('resize', queueFitMoney);

@@ -233,3 +233,6 @@ input[type="password"]::-ms-reveal,input[type="password"]::-ms-clear{display:non
 .qe-input{width:100%;border:1.5px solid #cbd5e1;border-radius:.6rem;padding:.4rem .6rem;font:700 1rem ui-monospace,monospace;background:#fff}
 .qe-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-light)}
 .qe-input[readonly]{background:#f1f5f9;color:#64748b}
+/* ยอดเงิน: บรรทัดเดียว ตัวเลขกว้างเท่ากัน (ขนาดย่ออัตโนมัติด้วย fitMoneyElements) */
+.fit-money{display:block;white-space:nowrap;overflow:hidden;text-overflow:clip;font-variant-numeric:tabular-nums;max-width:100%}
+span.fit-money{display:inline-block}

@@ -74,7 +74,8 @@ function renderTrOverview(container) {
     <div class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-700 text-white p-6 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
       <div>
         <span class="text-[11px] uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">ภาพรวมการเงิน</span>
-        <h2 class="text-2xl font-bold mt-2">ยอดเงินกองทุนประปาคงเหลือสุทธิ: ${formatMoney(m.netFundBalance)} บาท</h2>
+        <h2 class="text-sm font-semibold text-emerald-100 mt-2">ยอดเงินกองทุนประปาคงเหลือสุทธิ</h2>
+        <div class="fit-money text-3xl font-bold tabular-nums">${formatMoney(m.netFundBalance)} <span class="text-lg">บาท</span></div>
         <p class="text-xs text-emerald-100 mt-1">บัญชีรับชำระ: ${appState.bank.bankName} เลขที่ <b>${appState.bank.accountNo}</b></p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -90,22 +91,22 @@ function renderTrOverview(container) {
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
       <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
         <div class="text-xs text-slate-500">รายรับค่าน้ำที่อนุมัติแล้ว</div>
-        <div class="text-xl font-bold text-emerald-600 mt-1">${formatMoney(m.paidWater)} ฿</div>
+        <div class="fit-money text-xl font-bold text-emerald-600 mt-1">${formatMoney(m.paidWater)} ฿</div>
         <div class="text-[11px] text-slate-400 mt-1">สด ${formatMoney(m.cashTotal)} | โอน ${formatMoney(m.transferTotal)}</div>
       </div>
       <div class="bg-white p-4 rounded-2xl border border-blue-200 shadow-xs">
         <div class="text-xs text-blue-700 font-semibold">ยอดโอนรอตรวจสลิป</div>
-        <div class="text-xl font-bold text-blue-700 mt-1">${formatMoney(m.pendingVerify)} ฿</div>
+        <div class="fit-money text-xl font-bold text-blue-700 mt-1">${formatMoney(m.pendingVerify)} ฿</div>
         <div class="text-[11px] text-slate-400 mt-1">${appState.bills.filter((b) => b.status === 'รอตรวจสอบ').length} รายการรอตรวจ</div>
       </div>
       <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-xs">
         <div class="text-xs text-amber-700 font-semibold">ยอดค้างชำระลูกบ้าน</div>
-        <div class="text-xl font-bold text-amber-600 mt-1">${formatMoney(m.unpaidWater)} ฿</div>
+        <div class="fit-money text-xl font-bold text-amber-600 mt-1">${formatMoney(m.unpaidWater)} ฿</div>
         <div class="text-[11px] text-slate-400 mt-1">${appState.bills.filter((b) => b.status === 'รอชำระเงิน').length} บิลยังไม่ชำระ</div>
       </div>
       <button type="button" onclick="switchTrTab('collectors')" class="text-left bg-white p-4 rounded-2xl border ${m.cashOutstanding > 0 ? 'border-red-300' : 'border-slate-200/80'} shadow-xs">
         <div class="text-xs ${m.cashOutstanding > 0 ? 'text-red-700' : 'text-slate-500'} font-semibold">เงินสดค้างนำส่ง</div>
-        <div class="text-xl font-bold ${m.cashOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'} mt-1">${formatMoney(m.cashOutstanding)} ฿</div>
+        <div class="fit-money text-xl font-bold ${m.cashOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'} mt-1">${formatMoney(m.cashOutstanding)} ฿</div>
         <div class="text-[11px] text-slate-400 mt-1">เจ้าหน้าที่เก็บแล้วแต่ยังไม่ส่งเหรัญญิก</div>
       </button>
       <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
@@ -183,7 +184,7 @@ function renderTrPayers(container) {
                         <p class="text-xs text-slate-600">เลขอ้างอิงสลิป: <b class="font-mono">${b.slipRef || '-'}</b></p>
                       </div>
                       <div class="text-right">
-                        <div class="text-lg font-bold text-blue-700">${formatMoney(b.totalAmount)} ฿</div>
+                        <div class="text-lg font-bold text-blue-700 whitespace-nowrap tabular-nums">${formatMoney(b.totalAmount)} ฿</div>
                         <span class="text-[11px] text-slate-500">${b.paymentMethod}</span>
                       </div>
                     </div>
@@ -401,7 +402,7 @@ function renderTrReconcile(container) {
         <h3 class="font-bold text-base text-slate-800 border-b pb-2.5">บันทึกกระทบยอดเงินสดในลิ้นชัก &amp; สมุดบัญชีธนาคาร</h3>
         <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-xs">
           <span>ยอดที่ควรมี (เงินสดในมือ + ธนาคาร):</span>
-          <div class="text-lg font-bold text-emerald-800 mt-0.5">${formatMoney(m.expectedBalance)} บาท</div>
+          <div class="fit-money text-lg font-bold text-emerald-800 mt-0.5">${formatMoney(m.expectedBalance)} บาท</div>
           ${m.cashOutstanding > 0 ? `<div class="text-[11px] text-emerald-700 mt-1">ยอดกองทุนรวม ${formatMoney(m.netFundBalance)} หักเงินสดค้างนำส่ง ${formatMoney(m.cashOutstanding)} บาท</div>` : ''}
         </div>
         <form id="reconcile-form" class="space-y-3 text-sm">
