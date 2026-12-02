@@ -357,11 +357,39 @@ body.role-member .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0px))
 .mb-bill-amt{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem}
 .mb-bill-amt b{font-size:1rem;font-variant-numeric:tabular-nums;color:#0f172a}
 .mb-bill-pay{width:calc(100% - 1.8rem);margin:0 .9rem .9rem;min-height:2.8rem;font-size:.9rem}
-.mb-channels h3{font-size:.9rem;font-weight:600;margin-bottom:.5rem}
-.mb-channels p{display:flex;gap:.6rem;font-size:.8rem;color:#475569;padding:.35rem 0;line-height:1.5}
-.mb-channels p i{color:var(--primary);margin-top:.2rem;width:1rem;text-align:center}
-.mb-channels p.is-off{color:#92400e}
 #workspace-content > .mb-empty, #workspace-content > .mb-list, #workspace-content > .mb-tabs{margin-top:0}
 @media (min-width:1024px){.mb-logout{display:none}}
 .mb-page{display:grid;gap:1rem;min-width:0}
 @media (min-width:1024px){.mb-page{gap:1.25rem}}
+
+/* หัวหน้าหลักผู้ใช้น้ำ: คำทักทาย + สถานะ + หน้าปัดมิเตอร์ (พื้นน้ำเงินเข้ม) */
+.mb-hero{background:#0c1f33;color:#e2e8f0;border-radius:1.25rem;padding:1.1rem 1.1rem 1.25rem;display:grid;gap:1.1rem;position:relative;overflow:hidden}
+.mb-hero:after{content:'';position:absolute;right:-3rem;top:-3rem;width:10rem;height:10rem;border-radius:999px;background:radial-gradient(circle,rgba(56,189,248,.18),transparent 70%);pointer-events:none}
+.mb-hero-who{display:grid;gap:.85rem;min-width:0}
+.mb-hero-top{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem}
+.mb-hero-hi{font-size:.8rem;color:#7dd3fc}
+.mb-hero h1{font-size:1.35rem;font-weight:700;color:#fff;line-height:1.3}
+.mb-hero-house{font-size:.78rem;color:#94a3b8;margin-top:.15rem}
+.mb-hero-house i{font-size:.7rem;margin-right:.2rem}
+.mb-hero-logout{display:inline-flex;align-items:center;gap:.45rem;flex-shrink:0;height:2.5rem;padding:0 .8rem;border-radius:.8rem;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.06);color:#fecaca;font-family:inherit;font-size:.78rem;font-weight:600}
+.mb-hero-logout span{display:none}
+@media (min-width:640px){.mb-hero-logout span{display:inline}}
+@media (min-width:1024px){.mb-hero-logout{display:none}}
+.mb-hero-status{display:flex;align-items:center;gap:.55rem;border-radius:.8rem;padding:.6rem .8rem;font-size:.85rem;font-weight:500;background:rgba(255,255,255,.07);color:#e2e8f0}
+.mb-hero-status b{margin-left:auto;font-size:1rem;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb-hero-status.is-due{background:rgba(239,68,68,.16);color:#fecaca}.mb-hero-status.is-due i{color:#f87171}
+.mb-hero-status.is-pending{background:rgba(245,158,11,.16);color:#fde68a}.mb-hero-status.is-pending i{color:#fbbf24}
+.mb-hero-status.is-paid{background:rgba(16,185,129,.16);color:#a7f3d0}.mb-hero-status.is-paid i{color:#34d399}
+.mb-odo-box{text-align:center;border-top:1px solid #1e3a5f;padding-top:1rem}
+.mb-odo-label{font-size:.78rem;color:#7dd3fc;letter-spacing:.02em}
+.mb-odo{display:flex;justify-content:center;align-items:flex-end;gap:.3rem;margin-top:.55rem}
+.mb-odo span{width:2.6rem;height:3.6rem;border-radius:.55rem;background:#132f4c;display:grid;place-items:center;font-size:2.1rem;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;box-shadow:inset 0 -.9rem 0 rgba(0,0,0,.18)}
+.mb-odo span.is-last{background:#7f1d1d}
+.mb-odo em{font-style:normal;font-size:.75rem;color:#94a3b8;margin-left:.3rem;padding-bottom:.25rem}
+.mb-odo-sub{font-size:.75rem;color:#94a3b8;margin-top:.55rem}
+@media (max-width:359px){.mb-odo span{width:2.2rem;height:3.1rem;font-size:1.75rem}}
+@media (min-width:768px){
+  .mb-hero{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:1.4rem 1.6rem;gap:1.5rem}
+  .mb-hero-who{align-self:stretch;align-content:space-between}
+  .mb-odo-box{border-top:0;border-left:1px solid #1e3a5f;padding:0 0 0 1.6rem}
+}

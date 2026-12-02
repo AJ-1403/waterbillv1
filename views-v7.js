@@ -103,7 +103,7 @@ function renderBottomNav() {
       <span class="bn-label">${label}</span>
     </button>`;
   nav.innerHTML = tabs.map((t) => item(t[0], t[1], t[2], activeRoute === t[0], `navigateTo('${t[0]}')`, tabBadge(t[0]))).join('')
-    + item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0);
+    + (currentUser.role === 'member' ? '' : item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0));   // ผู้ใช้น้ำ: ออกจากระบบอยู่ที่หัวหน้า
   nav.hidden = false;
 }
 

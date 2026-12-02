@@ -108,6 +108,39 @@ function memberTimeline(b) {
   </section>`;
 }
 
+/* ---------- ส่วนหัวหน้าหลัก: คำทักทาย + สถานะ + หน้าปัดเลขมิเตอร์ล่าสุด ---------- */
+function thaiGreeting() {
+  const h = (new Date().getUTCHours() + 7) % 24;      // เวลาไทยเสมอ ไม่ขึ้นกับเขตเวลาของเครื่อง
+  return h >= 5 && h < 12 ? 'สวัสดีตอนเช้า' : h >= 12 && h < 17 ? 'สวัสดีตอนบ่าย' : h >= 17 && h < 21 ? 'สวัสดีตอนเย็น' : 'สวัสดี';
+}
+function memberHero(mine, due, pending) {
+  const me = appState.members.find((m) => String(m.houseNo) === String(currentUser.houseNo)) || {};
+  const last = mine[0];
+  const reading = Math.max(Number(me.lastMeter) || 0, last ? Number(last.currMeter) || 0 : 0);
+  const digits = String(reading).padStart(5, '0').split('');
+  const readOn = last && last.createdAt ? formatStamp(last.createdAt).replace(/ \d{2}:\d{2} น\.$/, '') : '';
+  let status;
+  if (due.length) status = { cls: 'is-due', icon: 'fa-circle-exclamation', text: `ค้างชำระ ${due.length} บิล`, amt: `${formatMoney(sumBy(due, (b) => b.totalAmount))} บาท` };
+  else if (pending.length) status = { cls: 'is-pending', icon: 'fa-hourglass-half', text: 'แจ้งโอนแล้ว รอเหรัญญิกตรวจสอบ', amt: '' };
+  else if (mine.length) status = { cls: 'is-paid', icon: 'fa-circle-check', text: 'ไม่มียอดค้างชำระ ขอบคุณครับ', amt: '' };
+  else status = { cls: 'is-none', icon: 'fa-file-invoice', text: 'ยังไม่มีบิลค่าน้ำ', amt: '' };
+  return `<section class="mb-hero">
+    <div class="mb-hero-who">
+      <div class="mb-hero-top">
+        <div class="min-w-0"><p class="mb-hero-hi">${thaiGreeting()}</p><h1 class="truncate">คุณ${escapeHtml(currentUser.fullName)}</h1>
+          <p class="mb-hero-house"><i class="fa-solid fa-house" aria-hidden="true"></i> บ้านเลขที่ ${escapeHtml(currentUser.houseNo || '-')}</p></div>
+        <button type="button" onclick="logoutUser()" class="mb-hero-logout" aria-label="ออกจากระบบ" title="ออกจากระบบ"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>ออกจากระบบ</span></button>
+      </div>
+      <div class="mb-hero-status ${status.cls}"><i class="fa-solid ${status.icon}" aria-hidden="true"></i><span>${status.text}</span>${status.amt ? `<b>${status.amt}</b>` : ''}</div>
+    </div>
+    <div class="mb-odo-box" role="group" aria-label="เลขมิเตอร์ล่าสุด ${reading} ลูกบาศก์เมตร">
+      <div class="mb-odo-label">เลขมิเตอร์ล่าสุด${readOn ? ' · จด ' + escapeHtml(readOn) : ''}</div>
+      <div class="mb-odo" aria-hidden="true">${digits.map((d, i) => `<span class="${i === digits.length - 1 ? 'is-last' : ''}">${escapeHtml(d)}</span>`).join('')}<em>ลบ.ม.</em></div>
+      ${last ? `<div class="mb-odo-sub">เพิ่มจากครั้งก่อน ${escapeHtml(last.units)} หน่วย (${meterDigits(last.prevMeter)} → ${meterDigits(last.currMeter)})</div>` : ''}
+    </div>
+  </section>`;
+}
+
 /* ---------- หน้าหลัก ---------- */
 function renderMemberHome(container) {
   const mine = memberBills();
@@ -118,11 +151,10 @@ function renderMemberHome(container) {
   const others = mine.filter((b) => b !== focus).slice(0, 4);
   const series = mine.slice(0, 12).reverse();
   const avg = series.length ? sumBy(series, (b) => b.units) / series.length : 0;
-  const sub = due.length ? `มีค่าน้ำ ${due.length} บิลที่ยังไม่ชำระ` : pending.length ? 'แจ้งโอนแล้ว รอเหรัญญิกตรวจสอบ' : mine.length ? 'ไม่มียอดค้างชำระ ขอบคุณที่ชำระตรงเวลา' : 'ยังไม่มีบิลค่าน้ำ';
   const more = due.length > 1 ? `<button type="button" onclick="navigateTo('billing-unpaid')" class="mb-more"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ยังมีบิลค้างรวม ${due.length} บิล ${formatMoney(sumBy(due, (x) => x.totalAmount))} บาท · ดูทั้งหมด</button>` : '';
 
   container.innerHTML = `<div class="mb-page">
-    ${memberHeader('สวัสดี', 'คุณ' + escapeHtml(currentUser.fullName), sub)}
+    ${memberHero(mine, due, pending)}
     <div class="mb-grid">
       <div class="mb-col">
         ${focus ? memberBillSlip(focus, prevOf(focus)) + memberBillActions(focus) + more
@@ -187,7 +219,7 @@ function renderMemberBillsView(container, onlyOpen) {
       ${open.length ? `<div class="mb-list">${open.map((b) => memberBillCard(b, true)).join('')}</div>`
         : `<div class="mb-empty"><i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i><p><b>ไม่มีค่าน้ำค้างชำระ</b><br>ขอบคุณที่ชำระตรงเวลา บิลใหม่จะแสดงที่นี่ทันทีที่ออก</p>
           <button type="button" onclick="navigateTo('billing-history')" class="mb-link mt-2">ดูบิลที่ผ่านมา</button></div>`}
-      ${paymentChannelsNote()}</div>`;
+</div>`;
     return;
   }
   const year = String(new Date().getFullYear() + 543);
@@ -229,15 +261,6 @@ function memberBillCard(b, withPay) {
     </button>
     ${withPay && b.status === 'รอชำระเงิน' ? `<button type="button" onclick="openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay mb-bill-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระ ${formatMoney(b.totalAmount)} บาท</button>` : ''}
   </article>`;
-}
-
-function paymentChannelsNote() {
-  const s = appSettings();
-  return `<section class="mb-card mb-channels"><h3>ช่องทางชำระเงิน</h3>
-    ${s.transferEnabled ? `<p><i class="fa-solid fa-building-columns" aria-hidden="true"></i><span><b>โอนเงิน</b> ${escapeHtml(appState.bank.bankName)} ${escapeHtml(appState.bank.accountNo)} แล้วกด “ชำระเงิน” เพื่อแนบสลิป</span></p>`
-      : '<p class="is-off"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>ขณะนี้ปิดรับชำระด้วยการโอน ชำระได้เฉพาะเงินสด</span></p>'}
-    <p><i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i><span><b>เงินสด</b> จ่ายกับผู้เก็บเงินของหมู่บ้าน ผู้เก็บเงินจะบันทึกให้ ไม่ต้องกดแจ้งในระบบ</span></p>
-  </section>`;
 }
 
 /* ---------- รายละเอียดบิล (แผ่นล่างบนมือถือ / ป๊อปอัปบนเดสก์ท็อป) ---------- */
