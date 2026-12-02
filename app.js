@@ -20,6 +20,7 @@ function escapeHtml(value) {
 
 const MENU_STRUCTURE = [
   { id: 'dashboard', label: 'ภาพรวม', memberLabel: 'หน้าหลักของฉัน', icon: 'fa-solid fa-chart-pie', type: 'single', roles: ['admin', 'treasurer', 'staff', 'member'] },
+  { id: 'collect', label: 'เก็บเงินค่าน้ำ', icon: 'fa-solid fa-hand-holding-dollar', type: 'single', roles: ['admin', 'treasurer', 'collector', 'staff'], needsCollect: true },
   {
     id: 'billing', label: 'บิลค่าน้ำ', icon: 'fa-solid fa-file-invoice-dollar', type: 'group', roles: ['admin', 'treasurer', 'staff', 'member'],
     children: [
@@ -35,20 +36,23 @@ const MENU_STRUCTURE = [
       { id: 'fin-payers', label: 'ตรวจสลิปโอนเงิน', icon: 'fa-solid fa-receipt', roles: ['admin', 'treasurer'] },
       { id: 'fin-collectors', label: 'เงินสดที่เก็บ / นำส่ง', icon: 'fa-solid fa-money-bill-transfer', roles: ['admin', 'treasurer'] },
       { id: 'fin-reconcile', label: 'ปิดยอด / กระทบยอด', icon: 'fa-solid fa-scale-balanced', roles: ['admin', 'treasurer'] },
-      { id: 'fin-ledger', label: 'รายรับ-รายจ่ายอื่น', icon: 'fa-solid fa-book', roles: ['admin', 'treasurer'] }
+      { id: 'fin-ledger', label: 'รายรับ-รายจ่ายอื่น', icon: 'fa-solid fa-book', roles: ['admin', 'treasurer'] },
+      { id: 'fin-docs', label: 'สลิป / เอกสารการเงิน', icon: 'fa-solid fa-paperclip', roles: ['admin', 'treasurer'] }
     ]
   },
   {
     id: 'master', label: 'ข้อมูลหลัก', icon: 'fa-solid fa-database', type: 'group', roles: ['admin', 'treasurer', 'staff'],
     children: [
       { id: 'master-members', label: 'ทะเบียนรายชื่อผู้ใช้น้ำ', icon: 'fa-solid fa-users', roles: ['admin', 'treasurer', 'staff'] },
-      { id: 'master-rates', label: 'อัตราค่าน้ำ & VAT', icon: 'fa-solid fa-tags', roles: ['admin'] },
+      { id: 'master-rates', label: 'อัตราค่าน้ำ (กำหนดรอบเริ่มใช้)', icon: 'fa-solid fa-tags', roles: ['admin'] },
       { id: 'master-users', label: 'บัญชีเจ้าหน้าที่ & สิทธิ์', icon: 'fa-solid fa-user-shield', roles: ['admin'] }
     ]
   },
   {
     id: 'settings', label: 'ตั้งค่าระบบ', icon: 'fa-solid fa-gear', type: 'group', roles: ['admin'],
     children: [
+      { id: 'set-system', label: 'เปิด/ปิดระบบ', icon: 'fa-solid fa-toggle-on', roles: ['admin'] },
+      { id: 'set-restore', label: 'สำรอง / กู้คืนข้อมูล', icon: 'fa-solid fa-clock-rotate-left', roles: ['admin'] },
       { id: 'set-theme', label: 'สีและธีม', icon: 'fa-solid fa-palette', roles: ['admin'] },
       { id: 'set-security', label: 'ความปลอดภัย', icon: 'fa-solid fa-shield-halved', roles: ['admin'] },
       { id: 'set-village', label: 'ข้อมูลหมู่บ้าน / หัวบิล', icon: 'fa-solid fa-house-flag', roles: ['admin'] }
@@ -68,9 +72,15 @@ function findRouteItem(routeId) {
   }
   return null;
 }
+/* สิทธิ์เห็นเมนู: ผู้ออกบิลเห็นหน้าเก็บเงินเฉพาะเมื่อแอดมินเปิดสวิตช์ "ผู้ออกบิลรับเงินสดได้" (เซิร์ฟเวอร์ตรวจซ้ำทุกครั้ง) */
+function itemAllowed(item, role) {
+  if (!item.roles.includes(role)) return false;
+  if (item.needsCollect && role === 'staff') return typeof canCollectCash === 'function' && canCollectCash();
+  return true;
+}
 function routeAllowed(routeId, role) {
   const item = findRouteItem(routeId);
-  return !!item && item.type !== 'group' && item.roles.includes(role);
+  return !!item && item.type !== 'group' && itemAllowed(item, role);
 }
 
 function renderSidebarMenu() {
@@ -80,7 +90,7 @@ function renderSidebarMenu() {
   let html = '';
 
   MENU_STRUCTURE.forEach((item) => {
-    if (!item.roles.includes(role)) return;
+    if (!itemAllowed(item, role)) return;
 
     if (item.type === 'single') {
       const isActive = activeRoute === item.id;
@@ -94,7 +104,7 @@ function renderSidebarMenu() {
         </button>
       `;
     } else if (item.type === 'group') {
-      const visibleChildren = item.children.filter((c) => c.roles.includes(role));
+      const visibleChildren = item.children.filter((c) => itemAllowed(c, role));
       if (visibleChildren.length === 0) return;
       const isChildActive = visibleChildren.some((c) => c.id === activeRoute);
       const isOpen = openMenuGroups[item.id] || isChildActive;
@@ -223,6 +233,7 @@ function showLoginScreen() {
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
   setLoginBusy(false);
+  if (typeof resetTurnstile === 'function') resetTurnstile();
   if (window.matchMedia('(pointer: fine)').matches) document.getElementById('login-username').focus();
 }
 
@@ -256,13 +267,16 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   clearLoginError();
   if (!uname) { showLoginError('กรุณากรอกชื่อผู้ใช้งานหรือบ้านเลขที่'); userInput.focus(); return; }
   if (!pwd) { showLoginError('กรุณากรอกรหัสผ่าน / PIN'); passInput.focus(); return; }
+  const tsToken = typeof getTurnstileToken === 'function' ? getTurnstileToken() : '';
+  if (typeof turnstileSiteKey === 'function' && turnstileSiteKey() && !tsToken) { showLoginError('กรุณาติ๊กยืนยันว่าไม่ใช่บอทก่อนเข้าสู่ระบบ'); return; }
 
   loginInFlight = true;
   setLoginBusy(true);
   let rawUser, firstData = null;
   try {
-    ({ user: rawUser, data: firstData } = await waterLogin(uname, pwd));
+    ({ user: rawUser, data: firstData } = await waterLogin(uname, pwd, tsToken));
   } catch (error) {
+    if (typeof resetTurnstile === 'function') resetTurnstile();   // token ใช้ได้ครั้งเดียว
     loginInFlight = false;
     setLoginBusy(false);
     showLoginError(error.message || 'เข้าสู่ระบบไม่สำเร็จ');
@@ -277,7 +291,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     houseNo: String(rawUser.house_no || ''), fullName: String(rawUser.full_name || ''),
     role: rawUser.role === 'resident' ? 'member' : rawUser.role, position: rawUser.position || ''
   };
-  if (!['admin', 'treasurer', 'staff', 'member'].includes(user.role)) {
+  if (!['admin', 'treasurer', 'collector', 'staff', 'member'].includes(user.role)) {
     waterLogout();
     loginInFlight = false;
     setLoginBusy(false);
@@ -305,6 +319,7 @@ function loadPublicBranding() {
 }
 
 function defaultRouteFor(role) {
+  if (role === 'collector') return 'collect';
   if (role === 'staff') return 'billing-create';
   if (role === 'treasurer') return 'fin-overview';
   return 'dashboard';
@@ -323,6 +338,7 @@ function enterApplication() {
   document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
 
   startSessionTimer();
+  if (typeof startRealtimeSync === 'function') startRealtimeSync();
   if (appState) applyDataToShell();
   const fromHash = location.hash.slice(1);
   const first = routeAllowed(fromHash, currentUser.role) ? fromHash : defaultRouteFor(currentUser.role);
@@ -353,7 +369,7 @@ function applyDataToShell() {
 function canAutoRerender() {
   const modal = document.getElementById('global-modal');
   if (modal && !modal.classList.contains('hidden')) return false;
-  const formRoutes = ['billing-create', 'master-rates', 'set-village', 'set-theme', 'set-security'];
+  const formRoutes = ['billing-create', 'master-rates', 'set-village', 'set-theme', 'set-security', 'set-restore', 'fin-docs'];
   if (formRoutes.includes(activeRoute)) return false;
   const el = document.activeElement;
   const work = document.getElementById('workspace-content');
@@ -447,6 +463,7 @@ function lockSessionNow(reason = false) {
   if (!currentUser) return;
   const wasUser = currentUser;
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
+  if (typeof stopRealtimeSync === 'function') stopRealtimeSync();
   currentUser = null;
   appState = null;
   dataStatus = 'idle';
@@ -538,6 +555,7 @@ function renderWorkspaceView(routeId) {
 
   switch (routeId) {
     case 'dashboard': renderDashboardView(container); break;
+    case 'collect': renderCollectView(container); break;
     case 'billing-create': renderBillingCreateView(container); break;
     case 'billing-history': renderBillingListView(container, false); break;
     case 'billing-unpaid': renderBillingListView(container, true); break;
@@ -546,9 +564,12 @@ function renderWorkspaceView(routeId) {
     case 'fin-collectors': destroyTrCharts(); renderTrCollectors(container); break;
     case 'fin-reconcile': destroyTrCharts(); renderTrReconcile(container); break;
     case 'fin-ledger': destroyTrCharts(); renderTrLedger(container); break;
+    case 'fin-docs': renderFinanceDocsView(container); break;
     case 'master-members': renderMembersMasterView(container); break;
     case 'master-rates': renderRatesMasterView(container); break;
     case 'master-users': renderUsersMasterView(container); break;
+    case 'set-system': renderSystemSettingsView(container); break;
+    case 'set-restore': renderRestoreView(container); break;
     case 'set-theme': renderThemeSettingsView(container); break;
     case 'set-security': renderSecuritySettingsView(container); break;
     case 'set-village': renderVillageSettingsView(container); break;
@@ -578,325 +599,22 @@ function recalcNewBill() {
   const units = Math.max(0, curr - prev);
   document.getElementById('bill-units').value = units;
 
-  const waterCost = units * Number(appState.rates.pricePerUnit || 0);
-  const serviceFee = Number(appState.rates.serviceFee || 0) + Number(appState.rates.meterFee || 0);
+  // ใช้อัตราที่มีผลในรอบบิลที่เลือก (ยอดจริงคำนวณซ้ำที่เซิร์ฟเวอร์อีกครั้ง)
+  const rate = (typeof rateForCycle === 'function' && typeof currentCycleKey === 'function') ? rateForCycle(currentCycleKey()) : appState.rates;
+  const waterCost = +(units * Number(rate.pricePerUnit || 0)).toFixed(2);
+  const serviceFee = Number(rate.serviceFee || 0) + Number(rate.meterFee || 0);
   const subTotal = waterCost + serviceFee;
-  const vat = +(subTotal * (Number(appState.rates.vatPercent || 0) / 100)).toFixed(2);
+  const vat = +(subTotal * (Number(rate.vatPercent || 0) / 100)).toFixed(2);
   const totalAmount = +(subTotal + vat).toFixed(2);
 
+  const info = document.getElementById('cycle-rate-info');
+  if (info) info.textContent = 'อัตรารอบนี้: ' + Number(rate.pricePerUnit || 0) + ' บาท/หน่วย · VAT ' + Number(rate.vatPercent || 0) + '%' + (rate.effectiveCycle && rate.effectiveCycle !== '01/2500' ? ' (เริ่มใช้รอบ ' + rate.effectiveCycle + ')' : '');
+  const feeEl = document.getElementById('calc-fee');
+  if (feeEl) feeEl.innerText = `${formatMoney(serviceFee)} บาท`;
   document.getElementById('calc-water').innerText = `${formatMoney(waterCost)} บาท`;
   document.getElementById('calc-vat').innerText = `${formatMoney(vat)} บาท`;
   document.getElementById('calc-total').innerText = `${formatMoney(totalAmount)} บาท`;
   return { units, waterCost, serviceFee, vat, totalAmount };
-}
-
-function openEditBillModal(billId){
- if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบิลได้','error');
- const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
- openModal('<div class="p-5 sm:p-6 space-y-4"><h3 class="font-bold">แก้ไขใบแจ้งหนี้ '+b.billId+'</h3><form id="edit-bill-form" class="space-y-3 text-sm"><label class="block">เลขมิเตอร์ครั้งนี้<input id="edit-bill-meter" type="number" min="'+b.prevMeter+'" required value="'+b.currMeter+'" class="w-full border rounded-xl p-2.5"></label><label class="block">สถานะ<select id="edit-bill-status" class="w-full border rounded-xl p-2.5"><option value="รอชำระเงิน">รอชำระเงิน</option><option value="รอตรวจสอบ">รอตรวจสอบ</option><option value="ชำระแล้ว">ชำระแล้ว</option></select></label><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">บันทึกการแก้ไข</button></div></form></div>');
- document.getElementById('edit-bill-status').value=b.status;
- document.getElementById('edit-bill-form').addEventListener('submit',async e=>{
-  e.preventDefault();const curr=Number(document.getElementById('edit-bill-meter').value),status=document.getElementById('edit-bill-status').value;
-  if(curr<b.prevMeter)return showToast('เลขมิเตอร์ต้องไม่น้อยกว่าครั้งก่อน','error');
-  const units=curr-b.prevMeter,waterCost=units*Number(appState.rates.pricePerUnit||0),serviceFee=Number(b.serviceFee||0)+Number(b.meterFee||0),vat=(waterCost+serviceFee)*Number(appState.rates.vatPercent||0)/100,total=waterCost+serviceFee+vat;
-  await waterApiRequest('saveBill',{data:{bill_id:b.billId,billing_month:b.billingMonth,house_no:b.houseNo,user_id:b.userId,full_name:b.memberName,prev_meter:b.prevMeter,curr_meter:curr,units,water_cost:waterCost,service_fee:b.serviceFee||0,meter_fee:b.meterFee||0,vat,total_amount:total,status,slip_url:b.slipUrl||'',paid_date:b.paidDate||'',created_by:b.issuedBy||b.createdBy||currentUser.fullName,payment_method:b.paymentMethod||'',verified_by:b.verifiedBy||'',collected_by:b.collectedBy||'',slip_ref:b.slipRef||''}});
-  const oldCurr=b.currMeter;
-  Object.assign(b,{currMeter:curr,units,waterCost,vat,totalAmount:total,status});
-  const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m&&Number(m.lastMeter)===Number(oldCurr))m.lastMeter=curr;
-  await recordAuditLog('แก้ไขใบแจ้งหนี้',b.billId);closeModal();showToast('แก้ไขใบแจ้งหนี้แล้ว','success');renderWorkspaceView(activeRoute);
- });
-}
-async function deleteBillRecord(billId){
- if(currentUser.role!=='admin')return showToast('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบิลได้','error');
- const b=appState.bills.find(x=>x.billId===billId);if(!b)return;
- if(!confirm('ยืนยันลบใบแจ้งหนี้ '+billId+' (บ้าน '+b.houseNo+' รอบ '+b.billingMonth+')?\nเลขมิเตอร์จะย้อนกลับ และบ้านนี้จะกลับไปอยู่ในรายการรอออกบิลของรอบนั้น'))return;
- const del=await waterApiRequest('deleteBill',{id:billId});appState.bills=appState.bills.filter(x=>x.billId!==billId);
- if(del&&del.meter_rolled_back){const m=appState.members.find(x=>x.id===b.userId||x.userId===b.userId);if(m)m.lastMeter=Number(del.last_meter);}
- await recordAuditLog('ลบใบแจ้งหนี้',billId);showToast('ลบใบแจ้งหนี้แล้ว บ้านเลขที่ '+b.houseNo+' กลับไปอยู่ในรายการรอออกบิลของรอบ '+b.billingMonth,'success');renderWorkspaceView(activeRoute);
-}
-function renderPayerVerificationView(container) {
-  const pendingBills = appState.bills.filter((b) => b.status === 'รอตรวจสอบ');
-  const verifiedBills = appState.bills.filter((b) => b.status === 'ชำระแล้ว');
-
-  container.innerHTML = `
-    <div class="space-y-6">
-      <div class="bg-white rounded-2xl shadow-xs border border-blue-200 overflow-hidden">
-        <div class="p-4 sm:p-5 bg-blue-50/70 border-b border-blue-100 flex items-center justify-between">
-          <div>
-            <h2 class="font-bold text-base text-blue-950 flex items-center gap-2">
-              <i class="fa-solid fa-magnifying-glass-dollar text-blue-600"></i>
-              <span>รายการแจ้งชำระเงินที่รอตรวจสอบ (${pendingBills.length} รายการ)</span>
-            </h2>
-            <p class="text-xs text-blue-700 mt-0.5">ตรวจสอบหลักฐานสลิปโอนเงินกับยอดเงินเข้าบัญชีหมู่บ้านก่อนกดอนุมัติ</p>
-          </div>
-        </div>
-        <div class="p-4 sm:p-5">
-          ${pendingBills.length === 0
-            ? '<div class="text-center py-8 text-sm text-slate-400">✅ ไม่มีรายการแจ้งชำระเงินค้างตรวจสอบในขณะนี้</div>'
-            : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${pendingBills.map((b) => `
-                  <div class="border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3 bg-slate-50/50">
-                    <div class="flex justify-between items-start gap-2">
-                      <div>
-                        <span class="text-[11px] font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold">${b.billId}</span>
-                        <h4 class="font-bold text-base text-slate-800 mt-1">บ้านเลขที่ ${b.houseNo} - ${b.memberName}</h4>
-                        <p class="text-xs text-slate-500">แจ้งโอนเมื่อ: ${b.paidDate || '-'}</p>
-                        <p class="text-xs text-slate-500">เลขอ้างอิงสลิป: <b class="font-mono text-slate-700">${b.slipRef || 'แนบหลักฐานแล้ว'}</b></p>
-                      </div>
-                      <div class="text-right">
-                        <div class="text-lg font-bold text-blue-700">${formatMoney(b.totalAmount)} ฿</div>
-                        <span class="text-[11px] text-slate-500">${b.paymentMethod}</span>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-2 pt-3 border-t border-slate-200">
-                      <button onclick="openSlipPreviewModal('${b.billId}')" class="flex-1 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 py-2 rounded-xl text-xs font-semibold">
-                        <i class="fa-solid fa-image"></i> ดูหลักฐานสลิป
-                      </button>
-                      <button onclick="verifyPayerBill('${b.billId}', true)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold shadow-xs">
-                        <i class="fa-solid fa-check"></i> อนุมัติยอด
-                      </button>
-                      <button onclick="verifyPayerBill('${b.billId}', false)" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-semibold">
-                        ปฏิเสธ
-                      </button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>`
-          }
-        </div>
-      </div>
-
-      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-100">
-          <h3 class="font-bold text-sm text-slate-800">ประวัติการตรวจสอบผู้จ่ายเงินที่อนุมัติแล้ว</h3>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="bg-slate-50 border-b text-slate-600">
-                <th class="p-3">วัน-เวลาที่ชำระ</th>
-                <th class="p-3">บ้านเลขที่ / ผู้จ่ายเงิน</th>
-                <th class="p-3">ช่องทาง</th>
-                <th class="p-3 text-right">ยอดชำระ</th>
-                <th class="p-3">ผู้ตรวจสอบยืนยันยอด</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${verifiedBills.map((b) => `
-                <tr class="hover:bg-slate-50">
-                  <td class="p-3 text-xs text-slate-600">${b.paidDate}</td>
-                  <td class="p-3"><b>${b.houseNo}</b> - ${b.memberName}</td>
-                  <td class="p-3">${b.paymentMethod}</td>
-                  <td class="p-3 text-right font-bold text-emerald-600">${formatMoney(b.totalAmount)} ฿</td>
-                  <td class="p-3 text-xs font-medium text-slate-700">
-                    <i class="fa-solid fa-user-check text-emerald-600 mr-1"></i>${b.verifiedBy || '-'}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-async function verifyPayerBill(billId, isApproved) {
-  const bill = appState.bills.find((b) => b.billId === billId);
-  if (!bill) return;
-
-  if (isApproved) {
-    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: bill.paymentMethod || 'โอนเงิน' });
-    bill.status = 'ชำระแล้ว';
-    bill.verifiedBy = currentUser.fullName;
-    await recordAuditLog('อนุมัติการชำระเงิน (ตรวจสอบคนจ่ายเงิน)', `บิล ${bill.billId} บ้าน ${bill.houseNo} ยอด ${formatMoney(bill.totalAmount)} บาท`);
-    showToast(`อนุมัติยอดบิล ${bill.billId} เรียบร้อยแล้ว`, 'success');
-  } else {
-    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: bill.paymentMethod || 'โอนเงิน' });
-    bill.status = 'รอชำระเงิน';
-    bill.verifiedBy = '';
-    await recordAuditLog('ปฏิเสธหลักฐานการชำระเงิน', `บิล ${bill.billId} บ้าน ${bill.houseNo} ส่งกลับสถานะรอชำระเงิน`);
-    showToast(`ปฏิเสธรายการ ${bill.billId} และแจ้งเตือนผู้ใช้น้ำแล้ว`, 'info');
-  }
-  renderPayerVerificationView(document.getElementById('workspace-content'));
-}
-
-function renderCollectorAuditView(container) {
-  const staffMembers = appState.users.filter((u) => u.role === 'staff' || u.role === 'admin');
-  const collectorStats = staffMembers.map((staff) => {
-    const collectedBills = appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy === staff.fullName);
-    const totalCollected = collectedBills.reduce((s, b) => s + b.totalAmount, 0);
-    const remittedRecords = appState.remittances.filter((r) => r.collectorName === staff.fullName && r.status === 'รับยอดแล้ว');
-    const totalRemitted = remittedRecords.reduce((s, r) => s + r.amount, 0);
-    const pendingRemit = +(totalCollected - totalRemitted).toFixed(2);
-    return { staff, billCount: collectedBills.length, totalCollected, totalRemitted, pendingRemit };
-  });
-
-  container.innerHTML = `
-    <div class="space-y-6">
-      <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 class="font-bold text-base text-slate-800 flex items-center gap-2">
-            <i class="fa-solid fa-user-shield text-theme-primary"></i>
-            <span>ตรวจสอบคนรับเงิน (กระทบยอดเงินสดเจ้าหน้าที่กับเหรัญญิก)</span>
-          </h2>
-          <p class="text-xs text-slate-500 mt-0.5">เปรียบเทียบยอดเงินสดที่เจ้าหน้าที่เก็บจากลูกบ้าน กับยอดเงินที่นำส่งเข้ากองทุนเหรัญญิกจริง</p>
-        </div>
-        ${['admin', 'treasurer'].includes(currentUser.role) ? `
-          <button onclick="openRemittanceModal()" class="bg-theme-primary hover:bg-theme-primary-hover text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow flex items-center gap-2">
-            <i class="fa-solid fa-hand-holding-dollar"></i>
-            <span>บันทึกรับเงินนำส่งจากเจ้าหน้าที่</span>
-          </button>
-        ` : ''}
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        ${collectorStats.map((c) => `
-          <div class="bg-white p-5 rounded-2xl shadow-xs border ${c.pendingRemit > 0 ? 'border-amber-300' : 'border-slate-200'} space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
-                <i class="fa-solid fa-user-tie"></i>
-              </div>
-              <div>
-                <div class="font-bold text-sm text-slate-800">${c.staff.fullName}</div>
-                <div class="text-[11px] text-slate-400">${c.staff.position}</div>
-              </div>
-            </div>
-            <div class="space-y-1.5 text-xs pt-2 border-t border-slate-100">
-              <div class="flex justify-between"><span class="text-slate-500">เก็บเงินสดได้ (${c.billCount} บิล):</span><span class="font-bold text-slate-800">${formatMoney(c.totalCollected)} ฿</span></div>
-              <div class="flex justify-between"><span class="text-slate-500">นำส่งเหรัญญิกแล้ว:</span><span class="font-bold text-emerald-600">${formatMoney(c.totalRemitted)} ฿</span></div>
-              <div class="flex justify-between pt-1.5 border-t border-dashed"><span class="font-semibold text-slate-700">ยอดค้างนำส่ง (ส่วนต่าง):</span><span class="font-bold ${c.pendingRemit > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatMoney(c.pendingRemit)} ฿</span></div>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    </div>
-  `;
-}
-
-function openRemittanceModal() {
-  const staffOptions = appState.users
-    .filter((u) => u.role === 'staff' || u.role === 'admin')
-    .map((u) => `<option value="${u.fullName}">${u.fullName}</option>`)
-    .join('');
-
-  openModal(`
-    <div class="p-6 space-y-4">
-      <div class="flex justify-between items-center border-b pb-3">
-        <h3 class="font-bold text-base text-slate-800">บันทึกรับเงินนำส่งจากเจ้าหน้าที่</h3>
-        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <form id="remit-form" class="space-y-3 text-sm">
-        <div><label class="block text-xs font-semibold mb-1">เจ้าหน้าที่ผู้นำส่งเงินสด</label><select id="remit-collector" class="w-full border rounded-xl p-2.5">${staffOptions}</select></div>
-        <div><label class="block text-xs font-semibold mb-1">จำนวนเงินสดที่นำส่ง (บาท)</label><input type="number" step="0.01" id="remit-amount" required class="w-full border rounded-xl p-2.5 font-bold" placeholder="0.00" /></div>
-        <div><label class="block text-xs font-semibold mb-1">หมายเหตุ / รอบบิลที่นำส่ง</label><input type="text" id="remit-note" required class="w-full border rounded-xl p-2.5" placeholder="เช่น นำส่งเงินสดค่าประปาบ้าน 99/4" /></div>
-        <div class="flex justify-end gap-2 pt-3">
-          <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold">ยืนยันรับเงินเข้ากองทุน</button>
-        </div>
-      </form>
-    </div>
-  `, 'max-w-md');
-
-  document.getElementById('remit-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const collectorName = document.getElementById('remit-collector').value;
-    const amount = parseFloat(document.getElementById('remit-amount').value);
-    const note = document.getElementById('remit-note').value.trim();
-    const now = new Date();
-    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
-      remittance_id: 'REM-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
-    }});
-    appState.remittances.unshift({
-      id: 'REM-' + Date.now(),
-      date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      collectorName,
-      amount,
-      note,
-      status: 'รับยอดแล้ว',
-      receivedBy: currentUser.fullName
-    });
-    await recordAuditLog('บันทึกรับเงินนำส่งจากเจ้าหน้าที่', `รับเงินจาก ${collectorName} จำนวน ${formatMoney(amount)} บาท`);
-    closeModal();
-    showToast('บันทึกรับเงินนำส่งเรียบร้อยแล้ว', 'success');
-    renderCollectorAuditView(document.getElementById('workspace-content'));
-  });
-}
-
-function renderOtherLedgerView(container) {
-  container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-        <h3 class="font-bold text-base text-slate-800 border-b pb-2.5">บันทึกรายรับ-รายจ่ายอื่น ๆ</h3>
-        <form id="ledger-form" class="space-y-3 text-sm">
-          <div>
-            <label class="block text-xs font-semibold mb-1">ประเภทรายการ</label>
-            <select id="trx-type" class="w-full border rounded-xl p-2.5">
-              <option value="รายจ่าย">รายจ่าย (ค่าไฟฟ้า / ซ่อมบำรุง / อะไหล่)</option>
-              <option value="รายรับ">รายรับ (ค่าติดตั้งมิเตอร์ / เงินสมทบ)</option>
-            </select>
-          </div>
-          <div><label class="block text-xs font-semibold mb-1">หมวดหมู่ / รายการ</label><input type="text" id="trx-cat" required class="w-full border rounded-xl p-2.5" placeholder="เช่น ค่าไฟฟ้าปั๊มน้ำประจำเดือน" /></div>
-          <div><label class="block text-xs font-semibold mb-1">จำนวนเงิน (บาท)</label><input type="number" step="0.01" id="trx-amt" required class="w-full border rounded-xl p-2.5 font-bold" placeholder="0.00" /></div>
-          <div><label class="block text-xs font-semibold mb-1">รายละเอียดเพิ่มเติม</label><input type="text" id="trx-note" class="w-full border rounded-xl p-2.5" placeholder="เลขที่ใบเสร็จ / หมายเหตุ" /></div>
-          <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-2.5 rounded-xl shadow">บันทึกรายการบัญชี</button>
-        </form>
-      </div>
-
-      <div class="lg:col-span-8 bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-100"><h3 class="font-bold text-base text-slate-800">สมุดบันทึกรายรับ-รายจ่ายอื่น ๆ ของกองทุนประปา</h3></div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="bg-slate-50 border-b text-slate-600">
-                <th class="p-3">วันที่</th>
-                <th class="p-3">ประเภท</th>
-                <th class="p-3">รายการ</th>
-                <th class="p-3 text-right">จำนวนเงิน</th>
-                <th class="p-3">ผู้บันทึก</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${appState.otherTransactions.map((t) => `
-                <tr class="hover:bg-slate-50">
-                  <td class="p-3 text-xs">${t.date}</td>
-                  <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${t.type === 'รายรับ' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${t.type}</span></td>
-                  <td class="p-3"><div class="font-medium text-slate-800">${t.category}</div><div class="text-[11px] text-slate-400">${t.note || '-'}</div></td>
-                  <td class="p-3 text-right font-bold ${t.type === 'รายรับ' ? 'text-emerald-600' : 'text-red-600'}">${t.type === 'รายรับ' ? '+' : '-'}${formatMoney(t.amount)} ฿</td>
-                  <td class="p-3 text-xs text-slate-500">${t.recordedBy}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('ledger-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const type = document.getElementById('trx-type').value;
-    const category = document.getElementById('trx-cat').value.trim();
-    const amount = parseFloat(document.getElementById('trx-amt').value);
-    const note = document.getElementById('trx-note').value.trim();
-    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
-      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
-      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
-    }});
-    appState.otherTransactions.unshift({
-      id: 'TRX-' + Date.now(),
-      date: new Date().toLocaleDateString('th-TH'),
-      type,
-      category,
-      amount,
-      note,
-      recordedBy: currentUser.fullName
-    });
-    await recordAuditLog(`บันทึก${type}อื่น ๆ`, `${category} จำนวน ${formatMoney(amount)} บาท`);
-    showToast('บันทึกรายการเรียบร้อยแล้ว', 'success');
-    renderOtherLedgerView(container);
-  });
 }
 
 function renderMembersMasterView(container) {
@@ -907,7 +625,7 @@ function renderMembersMasterView(container) {
         <h2 class="font-bold text-base text-slate-800">ทะเบียนรายชื่อผู้ใช้น้ำ</h2>
         <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <input id="member-search" type="search" oninput="filterMemberRows()" placeholder="ค้นหาบ้านเลขที่ ชื่อ หรือเบอร์โทร" class="border rounded-xl px-3 py-2 text-sm w-full sm:w-72" aria-label="ค้นหารายชื่อผู้ใช้น้ำ">
-          ${canEdit ? '<button onclick="openMemberModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs font-semibold">+ เพิ่มผู้ใช้น้ำ</button>' : ''}
+          ${canEdit ? '<button onclick="openCsvImportModal()" class="border border-theme-primary text-theme-primary px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"><i class="fa-solid fa-file-csv"></i> นำเข้า CSV</button><button onclick="openMemberModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">+ เพิ่มผู้ใช้น้ำ</button>' : ''}
         </div>
       </header>
       <div class="overflow-x-auto">
@@ -945,7 +663,7 @@ function openMemberModal(memberId='') {
     <label class="block">เบอร์โทรศัพท์<input id="member-phone" class="w-full border rounded-xl p-2.5" value="${member?.phone||''}"></label>
     <label class="block">เลขมิเตอร์เริ่มต้น / หมายเลขมิเตอร์<input id="member-meter-no" class="w-full border rounded-xl p-2.5" value="${member?.meterNo||''}"></label>
     <label class="block">เลขมิเตอร์ล่าสุด<input id="member-last-meter" type="number" min="0" required class="w-full border rounded-xl p-2.5" value="${member?.lastMeter??0}"></label>
-    ${editing?'':'<label class="block">รหัสผ่านเริ่มต้น<input id="member-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>'}
+    ${editing?'':'<label class="block">รหัสผ่านเริ่มต้น<input id="member-password" type="password" minlength="6" autocomplete="new-password" required class="w-full border rounded-xl p-2.5"></label>'}
     <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button class="bg-theme-primary text-white px-4 py-2 rounded-xl" type="submit">${editing?'บันทึกการแก้ไข':'เพิ่มผู้ใช้น้ำ'}</button></div>
    </form>
   </div>`);
@@ -956,7 +674,6 @@ function openMemberModal(memberId='') {
   await waterApiRequest('saveUser',{data:payload});
   if(editing){Object.assign(member,{fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});}
   else appState.members.push({id:payload.user_id,userId:payload.user_id,username:payload.username,role:'member',houseNo:payload.house_no,fullName:payload.full_name,phone:payload.phone,meterNo:payload.meter_no,lastMeter:Number(payload.last_meter)});
-  await recordAuditLog(editing?'แก้ไขทะเบียนผู้ใช้น้ำ':'เพิ่มทะเบียนผู้ใช้น้ำ', 'บ้านเลขที่ '+payload.house_no);
   closeModal();showToast(editing?'แก้ไขข้อมูลผู้ใช้น้ำแล้ว':'เพิ่มผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
  });
 }
@@ -966,123 +683,7 @@ async function deleteMemberAccount(id) {
  if(!confirm('ยืนยันลบทะเบียนผู้ใช้น้ำบ้านเลขที่ '+member.houseNo+'?'))return;
  await waterApiRequest('deleteUser',{id});
  appState.members=appState.members.filter(m=>m.id!==id);
- await recordAuditLog('ลบทะเบียนผู้ใช้น้ำ','บ้านเลขที่ '+member.houseNo);
  showToast('ลบทะเบียนผู้ใช้น้ำเรียบร้อยแล้ว','success');renderMembersMasterView(document.getElementById('workspace-content'));
-}
-function openAddMemberModal() {
-  openModal(`
-    <div class="p-6 space-y-4">
-      <div class="flex justify-between items-center border-b pb-3">
-        <h3 class="font-bold text-base">เพิ่มทะเบียนผู้ใช้น้ำ / สมาชิกใหม่</h3>
-        <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <form id="add-member-form" class="space-y-3 text-sm">
-        <div><label class="block text-xs font-semibold mb-1">บ้านเลขที่ (ใช้เป็น Username ล็อกอิน)</label><input type="text" id="nm-house" required class="w-full border rounded-xl p-2.5" placeholder="เช่น 99/6" /></div>
-        <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล</label><input type="text" id="nm-name" required class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">เบอร์โทรศัพท์</label><input type="text" id="nm-phone" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">เลขมิเตอร์เริ่มต้น</label><input type="number" id="nm-meter" value="0" class="w-full border rounded-xl p-2.5" /></div>
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านเริ่มต้น (จัดเก็บเป็น Hash)</label><input type="password" id="nm-pass" required class="w-full border rounded-xl p-2.5" /></div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
-          <button type="submit" class="px-4 py-2 bg-theme-primary text-white rounded-xl text-xs font-semibold">บันทึกข้อมูลสมาชิก</button>
-        </div>
-      </form>
-    </div>
-  `, 'max-w-md');
-
-  document.getElementById('add-member-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const houseNo = document.getElementById('nm-house').value.trim();
-    const newUserId = 'U-' + Date.now();
-    const newMember = {
-      id: newUserId, userId: newUserId,
-      houseNo, username: houseNo,
-      fullName: document.getElementById('nm-name').value.trim(),
-      phone: document.getElementById('nm-phone').value.trim(),
-      lastMeter: Number(document.getElementById('nm-meter').value || 0),
-      status: 'ปกติ'
-    };
-    await waterApiRequest('saveUser', { data: {
-      user_id: newMember.id, username: houseNo,
-      password: document.getElementById('nm-pass').value,
-      role: 'resident', full_name: newMember.fullName, house_no: houseNo,
-      phone: newMember.phone, meter_no: '', last_meter: String(newMember.lastMeter)
-    }});
-    appState.members.push(newMember);
-    await recordAuditLog('เพิ่มสมาชิกผู้ใช้น้ำใหม่', `บ้านเลขที่ ${houseNo}`);
-    closeModal();
-    showToast('เพิ่มข้อมูลผู้ใช้น้ำเรียบร้อยแล้ว', 'success');
-    renderMembersMasterView(document.getElementById('workspace-content'));
-  });
-}
-
-function renderRatesMasterView(container) {
-  container.innerHTML = `
-    <div class="max-w-xl bg-white p-6 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-      <div class="border-b pb-3">
-        <h2 class="font-bold text-base text-slate-800">จัดการอัตราค่าน้ำประปา ค่าบริการ และภาษี (VAT)</h2>
-        <p class="text-xs text-slate-500 mt-0.5">การเปลี่ยนแปลงอัตราจะมีผลกับการออกบิลครั้งถัดไปทันที</p>
-      </div>
-      <form id="rates-form" class="space-y-3.5 text-sm">
-        <div><label class="block text-xs font-semibold mb-1">อัตราค่าน้ำต่อหน่วย (บาท / หน่วย)</label><input type="number" step="0.01" id="rate-unit" value="${appState.rates.pricePerUnit}" required class="w-full border rounded-xl p-2.5 font-bold" /></div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="block text-xs font-semibold mb-1">ค่าบริการรายเดือน (บาท)</label><input type="number" step="0.01" id="rate-svc" value="${appState.rates.serviceFee}" required class="w-full border rounded-xl p-2.5" /></div>
-          <div><label class="block text-xs font-semibold mb-1">ค่ารักษามิเตอร์ (บาท)</label><input type="number" step="0.01" id="rate-meter" value="${appState.rates.meterFee}" required class="w-full border rounded-xl p-2.5" /></div>
-        </div>
-        <div><label class="block text-xs font-semibold mb-1">ภาษีมูลค่าเพิ่ม VAT (%)</label><input type="number" step="0.01" id="rate-vat" value="${appState.rates.vatPercent}" required class="w-full border rounded-xl p-2.5" /></div>
-        <button type="submit" class="w-full bg-theme-primary hover:bg-theme-primary-hover text-white font-semibold py-3 rounded-xl shadow">บันทึกอัตราค่าน้ำและ VAT</button>
-      </form>
-    </div>
-  `;
-
-  document.getElementById('rates-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    appState.rates.pricePerUnit = parseFloat(document.getElementById('rate-unit').value);
-    appState.rates.serviceFee = parseFloat(document.getElementById('rate-svc').value);
-    appState.rates.meterFee = parseFloat(document.getElementById('rate-meter').value);
-    appState.rates.vatPercent = parseFloat(document.getElementById('rate-vat').value);
-    await waterApiRequest('saveRates', { data: {
-      rate_id: 'R01', price_per_unit: String(appState.rates.pricePerUnit),
-      service_fee: String(appState.rates.serviceFee), meter_fee: String(appState.rates.meterFee),
-      vat_percent: String(appState.rates.vatPercent)
-    }});
-    await recordAuditLog('แก้ไขอัตราค่าน้ำและ VAT', `หน่วยละ ${appState.rates.pricePerUnit} บาท, VAT ${appState.rates.vatPercent}%`);
-    showToast('บันทึกอัตราค่าน้ำและ VAT เรียบร้อยแล้ว', 'success');
-  });
-}
-
-function renderUsersMasterView(container) {
- if(currentUser.role!=='admin'){container.innerHTML='<p class="p-6">ไม่มีสิทธิ์เข้าถึง</p>';return;}
- container.innerHTML=`
- <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-  <header class="p-4 sm:p-5 border-b flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-bold">จัดการผู้ใช้งานและสิทธิ์</h2><p class="text-xs text-slate-500">เพิ่มบัญชีผู้ดูแล เหรัญญิก และเจ้าหน้าที่ พร้อมกำหนด Role</p></div><button onclick="openSystemUserModal()" class="bg-theme-primary text-white px-4 py-2 rounded-xl text-xs">+ เพิ่มผู้ใช้งาน</button></header>
-  <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm"><thead><tr class="bg-slate-50"><th class="p-3">Username</th><th class="p-3">ชื่อ-นามสกุล</th><th class="p-3">Role</th><th class="p-3">ตำแหน่ง</th><th class="p-3">รหัสผ่าน</th><th class="p-3">จัดการ</th></tr></thead><tbody class="divide-y">
-  ${appState.users.map(u=>`<tr><td class="p-3 font-mono">${u.username}</td><td class="p-3">${u.fullName}</td><td class="p-3">${getRoleLabel(u.role)}</td><td class="p-3">${u.position||'-'}</td><td class="p-3"><button onclick="openResetUserPasswordModal('${u.id}','${String(u.fullName).replace(/'/g,"&#39;")}')" class="bg-indigo-600 text-white px-2 py-1 rounded-lg">รีเซ็ตรหัสผ่าน</button></td><td class="p-3"><button onclick="deleteSystemUser('${u.id}')" class="bg-red-50 text-red-700 px-2 py-1 rounded-lg">ลบ</button></td></tr>`).join('')}
-  </tbody></table></div></section>`;
-}
-function openSystemUserModal(){
- if(currentUser.role!=='admin')return;
- openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">เพิ่มบัญชีผู้ใช้งานและกำหนดสิทธิ์</h3><form id="system-user-form" class="space-y-3">
- <label class="block text-xs">Username<input id="su-username" required class="w-full border rounded-xl p-2.5"></label>
- <label class="block text-xs">ชื่อ-นามสกุล<input id="su-name" required class="w-full border rounded-xl p-2.5"></label>
- <label class="block text-xs">บทบาท<select id="su-role" class="w-full border rounded-xl p-2.5"><option value="admin">Admin</option><option value="treasurer">Treasurer</option><option value="staff">Staff</option></select></label>
- <label class="block text-xs">ตำแหน่ง<input id="su-position" class="w-full border rounded-xl p-2.5"></label>
- <label class="block text-xs">รหัสผ่านเริ่มต้น<input id="su-password" type="password" minlength="4" required class="w-full border rounded-xl p-2.5"></label>
- <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="border px-4 py-2 rounded-xl">ยกเลิก</button><button type="submit" class="bg-theme-primary text-white px-4 py-2 rounded-xl">สร้างบัญชี</button></div></form></div>`);
- document.getElementById('system-user-form').addEventListener('submit',async e=>{
-  e.preventDefault();const id='U-'+Date.now(),username=document.getElementById('su-username').value.trim();
-  const user={user_id:id,username,role:document.getElementById('su-role').value,full_name:document.getElementById('su-name').value.trim(),position:document.getElementById('su-position').value.trim(),password:document.getElementById('su-password').value,status:'active'};
-  await waterApiRequest('saveUser',{data:user});appState.users.push({id,userId:id,username,role:user.role,fullName:user.full_name,position:user.position});
-  await recordAuditLog('เพิ่มบัญชีผู้ใช้งาน',username);closeModal();showToast('เพิ่มบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
- });
-}
-async function deleteSystemUser(id){
- if(currentUser.role!=='admin')return;
- const user=appState.users.find(u=>u.id===id);if(!user)return;
- if(user.id===currentUser.id)return showToast('ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้','error');
- if(!confirm('ยืนยันลบบัญชี '+user.username+'?'))return;
- await waterApiRequest('deleteUser',{id});appState.users=appState.users.filter(u=>u.id!==id);
- await recordAuditLog('ลบบัญชีผู้ใช้งาน',user.username);showToast('ลบบัญชีผู้ใช้งานแล้ว','success');renderUsersMasterView(document.getElementById('workspace-content'));
 }
 function openResetUserPasswordModal(userId, fullName) {
   if (currentUser?.role !== 'admin') { showToast('เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่รีเซ็ตรหัสผ่านได้', 'error'); return; }
@@ -1094,7 +695,7 @@ function openResetUserPasswordModal(userId, fullName) {
       </div>
       <p class="text-xs text-slate-500">บัญชีเป้าหมาย: <b class="text-slate-800">${fullName}</b> (ระบบจะเข้ารหัส SHA-256 ทันที)</p>
       <form id="reset-pwd-form" class="space-y-3 text-sm">
-        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านใหม่</label><input type="password" id="rp-new" required minlength="4" class="w-full border rounded-xl p-2.5" /></div>
+        <div><label class="block text-xs font-semibold mb-1">รหัสผ่านใหม่</label><input type="password" id="rp-new" required minlength="6" autocomplete="new-password" class="w-full border rounded-xl p-2.5" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold">ยืนยันเปลี่ยนรหัสผ่าน</button>
@@ -1110,7 +711,6 @@ function openResetUserPasswordModal(userId, fullName) {
       await waterApiRequest('resetPassword', {
         target_user_id: userId, new_password: document.getElementById('rp-new').value
       });
-      await recordAuditLog('รีเซ็ตรหัสผ่านผู้ใช้งาน', `เปลี่ยนรหัสผ่านให้ ${fullName}`);
       closeModal();
       showToast('รีเซ็ตรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
     }
@@ -1236,7 +836,6 @@ function renderVillageSettingsView(container) {
       account_no: appState.bank.accountNo, qr_url: appState.bank.qrUrl || ''
     }});
     document.getElementById('sidebar-village-name').innerText = appState.village.name;
-    await recordAuditLog('แก้ไขข้อมูลหมู่บ้านและหัวบิล', appState.village.name);
     showToast('บันทึกข้อมูลหมู่บ้านเรียบร้อยแล้ว', 'success');
   });
 }
@@ -1314,39 +913,12 @@ function openReceiptModal(billId) {
   `);
 }
 
-function openSlipPreviewModal(billId) {
-  const b = appState.bills.find((x) => x.billId === billId);
-  if (!b) return;
-  openModal(`
-    <div class="p-6 text-center space-y-4">
-      <div class="flex justify-between items-center border-b pb-3">
-        <h3 class="font-bold text-base">หลักฐานการโอนเงิน (${b.billId})</h3>
-        <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-6 space-y-2">
-        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-xl">
-          <i class="fa-solid fa-receipt"></i>
-        </div>
-        <div class="font-bold text-slate-800">สลิปโอนเงินอิเล็กทรอนิกส์ (E-Slip Verified)</div>
-        <div class="text-xs text-slate-500">ผู้โอน: บ้านเลขที่ ${b.houseNo} (${b.memberName})</div>
-        <div class="text-lg font-bold text-blue-700">${formatMoney(b.totalAmount)} บาท</div>
-        <div class="text-xs font-mono text-slate-600">เลขอ้างอิง: ${b.slipRef || '-'}</div>
-        <div class="text-[11px] text-slate-400">วัน-เวลา: ${b.paidDate}</div>
-      </div>
-      <div class="flex justify-center gap-2">
-        <button onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ปิด</button>
-        <button onclick="closeModal(); verifyPayerBill('${b.billId}', true)" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold">อนุมัติยอดนี้ทันที</button>
-      </div>
-    </div>
-  `, 'max-w-sm');
-}
-
 window.addEventListener('DOMContentLoaded', async () => {
   loadSavedTheme();
   localStorage.removeItem(STORAGE_KEY_ENCRYPTED);   // ล้าง vault เก่าที่เลิกใช้แล้ว
   const hasToken = !!sessionStorage.getItem(WATER_SESSION_KEY);
   const saved = hasToken ? await loadEncryptedSession() : null;
-  if (saved && ['admin', 'treasurer', 'staff', 'member'].includes(saved.role)) {
+  if (saved && ['admin', 'treasurer', 'collector', 'staff', 'member'].includes(saved.role)) {
     // มี session อยู่แล้ว (รีเฟรชหน้า): เข้าแอปทันทีพร้อม skeleton แล้วโหลดข้อมูลเบื้องหลัง ไม่กะพริบผ่านหน้า login
     currentUser = saved;
     appState = null;

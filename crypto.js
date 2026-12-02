@@ -119,10 +119,11 @@ async function loadEncryptedSession() {
 
 function getRoleLabel(role) {
   const map = {
-    admin: 'ผู้ดูแลระบบ (Admin)',
-    treasurer: 'เหรัญญิก (Treasurer)',
-    staff: 'พนักงานออกบิล (Staff)',
-    member: 'สมาชิกผู้ใช้น้ำ (Member)'
+    admin: 'แอดมิน (ผู้ดูแลระบบ)',
+    treasurer: 'เหรัญญิก',
+    collector: 'ผู้เก็บเงิน',
+    staff: 'ผู้ออกบิล',
+    member: 'ผู้ใช้น้ำ'
   };
   return map[role] || role;
 }

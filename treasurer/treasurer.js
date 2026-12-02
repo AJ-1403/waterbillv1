@@ -35,6 +35,18 @@ function switchTrTab(tabId) {
   if (typeof navigateTo === 'function') navigateTo(routeId, routeId === activeRoute);
 }
 
+/* แนบไฟล์ (ถ้าเลือก) ก่อนบันทึกรายการ → ได้ attachment_id ไปผูกกับรายการ */
+const TR_FILE_FIELD = (id) => `<div><label class="block text-xs font-semibold mb-1" for="${id}">แนบสลิป/เอกสาร (ไม่บังคับ)</label><input type="file" id="${id}" accept="image/jpeg,image/png,image/webp,application/pdf" class="w-full border rounded-xl p-2 text-xs" /></div>`;
+async function trUploadOptional(inputId, refType, refId, btn) {
+  const input = document.getElementById(inputId);
+  const file = input && input.files && input.files[0];
+  if (!file) return '';
+  const att = await uploadFile(file, refType, refId, '', btn);
+  return att ? att.attachment_id : '';
+}
+function trNowText() { const now = new Date(); return now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); }
+const TR_CASH_ROLES = ['staff', 'admin', 'collector'];
+
 function computeFinancialMetrics() {
   const paidWater = appState.bills.filter((b) => b.status === 'ชำระแล้ว').reduce((s, b) => s + Number(b.totalAmount), 0);
   const pendingVerify = appState.bills.filter((b) => b.status === 'รอตรวจสอบ').reduce((s, b) => s + Number(b.totalAmount), 0);
@@ -176,6 +188,7 @@ function renderTrPayers(container) {
                       </div>
                     </div>
                     <div class="flex gap-2 pt-2 border-t">
+                      ${billSlipButton(b)}
                       <button onclick="approveTrBill('${b.billId}', true, this)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-semibold">
                         <i class="fa-solid fa-check"></i> อนุมัติรับยอดเงิน
                       </button>
@@ -227,26 +240,25 @@ async function approveTrBill(billId, isApproved, button) {
   const restoreButton = setTreasurerButtonBusy(button, isApproved ? 'กำลังอนุมัติ…' : 'กำลังบันทึก…');
   try {
   if (isApproved) {
-    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: b.paymentMethod || 'โอนเงิน' });
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'ชำระแล้ว', payment_method: b.paymentMethod || 'โอนเงิน' }, '', { toast: false });
     b.status = 'ชำระแล้ว';
     b.verifiedBy = currentUser.fullName;
-    await recordAuditLog('เหรัญญิกอนุมัติสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo} ยอด ${formatMoney(b.totalAmount)} บาท`);
     showToast(`อนุมัติยอดบิล ${b.billId} สำเร็จ`, 'success');
   } else {
-    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: b.paymentMethod || 'โอนเงิน' });
+    await waterApiRequest('approveBill', { bill_id: billId, status: 'รอชำระเงิน', payment_method: b.paymentMethod || 'โอนเงิน' }, '', { toast: false });
     b.status = 'รอชำระเงิน';
     b.verifiedBy = '';
-    await recordAuditLog('เหรัญญิกปฏิเสธสลิปโอนเงิน', `บิล ${b.billId} บ้าน ${b.houseNo}`);
     showToast(`ปฏิเสธสลิป ${b.billId} เรียบร้อยแล้ว`, 'info');
   }
   switchTrTab('payers');
   } catch (error) {
     showToast(error.message || 'ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+    if (serverError(error)) refreshSoon();   // มีคนอื่นเปลี่ยนสถานะบิลไปแล้ว → ดึงข้อมูลล่าสุด
   } finally { restoreButton(); }
 }
 
 function renderTrCollectors(container) {
-  const staffMembers = appState.users.filter((u) => u.role === 'staff' || u.role === 'admin');
+  const staffMembers = appState.users.filter((u) => TR_CASH_ROLES.includes(u.role));
   const stats = staffMembers.map((staff) => {
     const collectedBills = appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy === staff.fullName);
     const totalCollected = collectedBills.reduce((s, b) => s + Number(b.totalAmount), 0);
@@ -272,7 +284,7 @@ function renderTrCollectors(container) {
           <div class="bg-white p-5 rounded-2xl border ${c.diff > 0 ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200'} shadow-xs space-y-3">
             <div>
               <div class="font-bold text-sm text-slate-800">${c.staff.fullName}</div>
-              <div class="text-[11px] text-slate-500">${c.staff.position}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(c.staff.position || getRoleLabel(c.staff.role))}</div>
             </div>
             <div class="space-y-1.5 text-xs pt-2 border-t">
               <div class="flex justify-between"><span>เก็บเงินสดได้ (${c.billCount} บิล):</span><b>${formatMoney(c.totalCollected)} ฿</b></div>
@@ -297,6 +309,7 @@ function renderTrCollectors(container) {
                 <th class="p-3 text-right">จำนวนเงิน</th>
                 <th class="p-3">หมายเหตุ</th>
                 <th class="p-3">เหรัญญิกผู้รับเงิน</th>
+                <th class="p-3"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -306,7 +319,8 @@ function renderTrCollectors(container) {
                   <td class="p-3 font-semibold">${r.collectorName}</td>
                   <td class="p-3 text-right font-bold text-emerald-600">${formatMoney(r.amount)} ฿</td>
                   <td class="p-3 text-xs text-slate-500">${r.note}</td>
-                  <td class="p-3 text-xs">${r.receivedBy}</td>
+                  <td class="p-3 text-xs">${r.receivedBy}${r.updatedBy ? `<div class="text-[10px] text-amber-700">แก้ไขโดย ${r.updatedBy}</div>` : ''}</td>
+                  <td class="p-3 whitespace-nowrap text-right">${finRowActions('remittance', r)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -318,7 +332,7 @@ function renderTrCollectors(container) {
 }
 
 function openTrRemitModal() {
-  const options = appState.users.filter((u) => u.role === 'staff' || u.role === 'admin').map((u) => `<option value="${u.fullName}">${u.fullName}</option>`).join('');
+  const options = appState.users.filter((u) => TR_CASH_ROLES.includes(u.role)).map((u) => `<option value="${escapeHtml(u.fullName)}">${escapeHtml(u.fullName)} (${escapeHtml(getRoleLabel(u.role))})</option>`).join('');
   openModal(`
     <div class="p-6 space-y-4">
       <div class="flex justify-between items-center border-b pb-3">
@@ -329,6 +343,7 @@ function openTrRemitModal() {
         <div><label class="block text-xs font-semibold mb-1">เจ้าหน้าที่ผู้นำส่ง</label><select id="tr-rem-col" class="w-full border rounded-xl p-2.5">${options}</select></div>
         <div><label class="block text-xs font-semibold mb-1">จำนวนเงิน (บาท)</label><input type="number" step="0.01" id="tr-rem-amt" required class="w-full border rounded-xl p-2.5 font-bold" /></div>
         <div><label class="block text-xs font-semibold mb-1">หมายเหตุ</label><input type="text" id="tr-rem-note" required class="w-full border rounded-xl p-2.5" placeholder="ระบุรอบบิลหรือบ้านเลขที่" /></div>
+        ${TR_FILE_FIELD('tr-rem-file')}
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl text-xs">ยกเลิก</button>
           <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold">บันทึกรับยอด</button>
@@ -357,22 +372,16 @@ function openTrRemitModal() {
     const amount = parseFloat(document.getElementById('tr-rem-amt').value);
     if (!(amount > 0)) { showToast('กรุณากรอกจำนวนเงินที่รับให้ถูกต้อง', 'error'); return; }
     const note = document.getElementById('tr-rem-note').value.trim();
-    const now = new Date();
-    const remId = 'REM-' + Date.now();
-    await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
-      remittance_id: remId, date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      collector_name: collectorName, amount: String(amount), note, status: 'รับยอดแล้ว', received_by: currentUser.fullName
+    const remId = 'REM-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const attachmentId = await trUploadOptional('tr-rem-file', 'remittance', remId, e.submitter);
+    const res = await waterApiRequest('saveFinanceRecord', { record_type: 'remittance', data: {
+      remittance_id: remId, collector_name: collectorName, amount: String(amount), note, attachment_id: attachmentId
     }});
-    appState.remittances.unshift({
-      id: remId,
-      date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      collectorName,
-      amount,
-      note,
-      status: 'รับยอดแล้ว',
-      receivedBy: currentUser.fullName
+    const rec = (res && res.record) || {};
+    if (!res.duplicate) appState.remittances.unshift({
+      id: remId, date: rec.date || trNowText(), collectorName, amount: waterNum(rec.amount || amount), note,
+      status: 'รับยอดแล้ว', receivedBy: rec.received_by || currentUser.fullName, attachmentId
     });
-    await recordAuditLog('เหรัญญิกบันทึกรับเงินนำส่ง', `จาก ${collectorName} จำนวน ${formatMoney(amount)} บาท`);
     closeModal();
     showToast('บันทึกรับยอดเงินเรียบร้อยแล้ว', 'success');
     switchTrTab('collectors');
@@ -399,6 +408,8 @@ function renderTrReconcile(container) {
           <div><label class="block text-xs font-semibold mb-1">เงินสดนับได้จริงในมือ (บาท)</label><input type="number" step="0.01" id="rec-cash" required class="w-full border rounded-xl p-2.5" placeholder="0.00" /></div>
           <div><label class="block text-xs font-semibold mb-1">ยอดเงินคงเหลือในสมุดบัญชีธนาคาร (บาท)</label><input type="number" step="0.01" id="rec-bank" required class="w-full border rounded-xl p-2.5" placeholder="0.00" /></div>
           <div><label class="block text-xs font-semibold mb-1">หมายเหตุการตรวจนับ</label><input type="text" id="rec-note" class="w-full border rounded-xl p-2.5" placeholder="เช่น ตรวจนับประจำสัปดาห์" /></div>
+          ${TR_FILE_FIELD('rec-file')}
+          <p class="text-[11px] text-slate-500">ยอดที่ควรมีจะคำนวณซ้ำที่เซิร์ฟเวอร์จากข้อมูลล่าสุดตอนบันทึก (กันยอดคลาดเคลื่อนเมื่อมีคนบันทึกพร้อมกัน)</p>
           <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl shadow">บันทึกผลการกระทบยอด</button>
         </form>
       </div>
@@ -414,6 +425,7 @@ function renderTrReconcile(container) {
                 <th class="p-3 text-right">สด + ธนาคารจริง</th>
                 <th class="p-3 text-right">ผลต่าง</th>
                 <th class="p-3">ผู้ตรวจ</th>
+                <th class="p-3"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -423,7 +435,8 @@ function renderTrReconcile(container) {
                   <td class="p-3 text-right">${formatMoney(r.systemBalance)}</td>
                   <td class="p-3 text-right font-semibold">${formatMoney(r.countedCash + r.bankBalance)}</td>
                   <td class="p-3 text-right font-bold ${Math.abs(r.diff) < 0.01 ? 'text-emerald-600' : 'text-red-600'}">${formatMoney(r.diff)}</td>
-                  <td class="p-3 text-xs">${r.auditor}</td>
+                  <td class="p-3 text-xs">${r.auditor}${r.updatedBy ? `<div class="text-[10px] text-amber-700">แก้ไขโดย ${r.updatedBy}</div>` : ''}</td>
+                  <td class="p-3 whitespace-nowrap text-right">${finRowActions('reconciliation', r)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -440,24 +453,18 @@ function renderTrReconcile(container) {
     const countedCash = parseFloat(document.getElementById('rec-cash').value);
     const bankBalance = parseFloat(document.getElementById('rec-bank').value);
     const note = document.getElementById('rec-note').value.trim();
-    const diff = +((countedCash + bankBalance) - m.expectedBalance).toFixed(2);
-    const now = new Date();
-    await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
-      reconciliation_id: 'REC-' + Date.now(), date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      system_balance: String(m.expectedBalance), counted_cash: String(countedCash), bank_balance: String(bankBalance),
-      diff: String(diff), note, auditor: currentUser.fullName
+    if (!(countedCash >= 0) || !(bankBalance >= 0)) { showToast('กรุณากรอกยอดเงินสดและยอดธนาคารให้ถูกต้อง', 'error'); return; }
+    const recId = 'REC-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const attachmentId = await trUploadOptional('rec-file', 'reconciliation', recId, e.submitter);
+    const res = await waterApiRequest('saveFinanceRecord', { record_type: 'reconciliation', data: {
+      reconciliation_id: recId, counted_cash: String(countedCash), bank_balance: String(bankBalance), note, attachment_id: attachmentId
     }});
-    appState.reconciliations.unshift({
-      id: 'REC-' + Date.now(),
-      date: now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      systemBalance: m.expectedBalance,
-      countedCash,
-      bankBalance,
-      diff,
-      note,
-      auditor: currentUser.fullName
+    const rec = (res && res.record) || {};
+    if (!res.duplicate) appState.reconciliations.unshift({
+      id: recId, date: rec.date || trNowText(), systemBalance: waterNum(rec.system_balance), countedCash, bankBalance,
+      diff: waterNum(rec.diff), note, auditor: rec.auditor || currentUser.fullName, attachmentId
     });
-    await recordAuditLog('บันทึกกระทบยอดเงินสดและธนาคาร', `ผลต่าง ${formatMoney(diff)} บาท`);
+    if (Math.abs(waterNum(rec.system_balance) - m.expectedBalance) >= 0.01) showToast('ยอดระบบล่าสุดที่เซิร์ฟเวอร์คือ ' + formatMoney(waterNum(rec.system_balance)) + ' บาท (มีข้อมูลเปลี่ยนระหว่างกรอก)', 'info');
     showToast('บันทึกผลการกระทบยอดเรียบร้อยแล้ว', 'success');
     switchTrTab('reconcile');
     } catch (error) {
@@ -482,6 +489,7 @@ function renderTrLedger(container) {
           <div><label class="block text-xs font-semibold mb-1">รายการ</label><input type="text" id="trl-cat" required class="w-full border rounded-xl p-2.5" /></div>
           <div><label class="block text-xs font-semibold mb-1">จำนวนเงิน (บาท)</label><input type="number" step="0.01" id="trl-amt" required class="w-full border rounded-xl p-2.5 font-bold" /></div>
           <div><label class="block text-xs font-semibold mb-1">หมายเหตุ</label><input type="text" id="trl-note" class="w-full border rounded-xl p-2.5" /></div>
+          ${TR_FILE_FIELD('trl-file')}
           <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl shadow">บันทึกรายการ</button>
         </form>
       </div>
@@ -497,6 +505,7 @@ function renderTrLedger(container) {
                 <th class="p-3">รายการ</th>
                 <th class="p-3 text-right">จำนวนเงิน</th>
                 <th class="p-3">ผู้บันทึก</th>
+                <th class="p-3"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -506,7 +515,8 @@ function renderTrLedger(container) {
                   <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${t.type === 'รายรับ' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${t.type}</span></td>
                   <td class="p-3"><div class="font-medium">${t.category}</div><div class="text-[11px] text-slate-400">${t.note || '-'}</div></td>
                   <td class="p-3 text-right font-bold ${t.type === 'รายรับ' ? 'text-emerald-600' : 'text-red-600'}">${t.type === 'รายรับ' ? '+' : '-'}${formatMoney(t.amount)} ฿</td>
-                  <td class="p-3 text-xs text-slate-500">${t.recordedBy}</td>
+                  <td class="p-3 text-xs text-slate-500">${t.recordedBy}${t.updatedBy ? `<div class="text-[10px] text-amber-700">แก้ไขโดย ${t.updatedBy}</div>` : ''}</td>
+                  <td class="p-3 whitespace-nowrap text-right">${finRowActions('transaction', t)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -524,20 +534,17 @@ function renderTrLedger(container) {
     const category = document.getElementById('trl-cat').value.trim();
     const amount = parseFloat(document.getElementById('trl-amt').value);
     const note = document.getElementById('trl-note').value.trim();
-    await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
-      transaction_id: 'TRX-' + Date.now(), date: new Date().toLocaleDateString('th-TH'),
-      type, category, amount: String(amount), note, recorded_by: currentUser.fullName
+    if (!(amount > 0) || !category) { showToast('กรุณากรอกรายการและจำนวนเงินให้ถูกต้อง', 'error'); return; }
+    const trxId = 'TRX-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const attachmentId = await trUploadOptional('trl-file', 'transaction', trxId, e.submitter);
+    const res = await waterApiRequest('saveFinanceRecord', { record_type: 'transaction', data: {
+      transaction_id: trxId, type, category, amount: String(amount), note, attachment_id: attachmentId
     }});
-    appState.otherTransactions.unshift({
-      id: 'TRX-' + Date.now(),
-      date: new Date().toLocaleDateString('th-TH'),
-      type,
-      category,
-      amount,
-      note,
-      recordedBy: currentUser.fullName
+    const rec = (res && res.record) || {};
+    if (!res.duplicate) appState.otherTransactions.unshift({
+      id: trxId, date: rec.date || trNowText(), type, category, amount: waterNum(rec.amount || amount), note,
+      recordedBy: rec.recorded_by || currentUser.fullName, attachmentId
     });
-    await recordAuditLog(`เหรัญญิกบันทึก${type}`, `${category} จำนวน ${formatMoney(amount)} บาท`);
     showToast('บันทึกรายการเรียบร้อยแล้ว', 'success');
     switchTrTab('ledger');
     } catch (error) {
