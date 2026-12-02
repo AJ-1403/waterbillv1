@@ -182,3 +182,6 @@ button.kpi-card:active{transform:scale(.99)}
 .bill-card{background:#fff;border:1px solid #e2e8f0;border-radius:1rem;padding:.9rem 1rem;box-shadow:0 1px 2px rgba(15,23,42,.04)}
 .member-hero{background:linear-gradient(135deg,var(--primary),var(--primary-hover));color:#fff;border-radius:1.25rem;padding:1.25rem;box-shadow:0 10px 24px -10px var(--primary)}
 .hero-btn{display:inline-flex;align-items:center;gap:.5rem;background:#fff;color:var(--primary);font-weight:700;padding:.8rem 1.4rem;border-radius:.9rem;border:0;font-size:.95rem;font-family:inherit}
+
+/* ซ่อนปุ่มดูรหัสผ่านในตัวของ Edge/IE — ใช้ปุ่มของระบบอันเดียว (กันไอคอนตาซ้อน 2 อัน) */
+input[type="password"]::-ms-reveal,input[type="password"]::-ms-clear{display:none}

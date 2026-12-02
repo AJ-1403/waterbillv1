@@ -80,7 +80,7 @@ function statusBadge(status) {
 const BOTTOM_TABS = {
   admin: [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-history', 'บิล', 'fa-file-invoice'], ['fin-overview', 'การเงิน', 'fa-sack-dollar']],
   treasurer: [['fin-overview', 'สรุป', 'fa-chart-line'], ['fin-payers', 'ตรวจสลิป', 'fa-receipt'], ['fin-collectors', 'เงินสด', 'fa-money-bill-transfer'], ['billing-unpaid', 'บิลค้าง', 'fa-file-circle-exclamation']],
-  staff: [['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-unpaid', 'รับเงิน', 'fa-hand-holding-dollar'], ['billing-history', 'บิล', 'fa-file-invoice'], ['master-members', 'ลูกบ้าน', 'fa-users']],
+  staff: [['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-unpaid', 'รับเงิน', 'fa-hand-holding-dollar'], ['billing-history', 'บิล', 'fa-file-invoice'], ['master-members', 'ทะเบียน', 'fa-users']],
   member: [['dashboard', 'หน้าหลัก', 'fa-house'], ['billing-unpaid', 'ชำระเงิน', 'fa-credit-card'], ['billing-history', 'บิลของฉัน', 'fa-file-invoice']]
 };
 function tabBadge(routeId) {

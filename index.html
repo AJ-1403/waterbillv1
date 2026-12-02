@@ -132,11 +132,6 @@
       <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 no-print">
         <div class="flex items-center gap-3 min-w-0">
           <div class="min-w-0">
-            <nav id="top-breadcrumb" class="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
-              <span>หน้าหลัก</span>
-              <i class="fa-solid fa-chevron-right text-[9px]"></i>
-              <span class="text-theme-primary font-medium">ภาพรวม</span>
-            </nav>
             <h1 id="top-page-title" class="text-base sm:text-lg font-bold text-slate-800 truncate">ภาพรวม</h1>
           </div>
         </div>
@@ -145,10 +140,6 @@
           <span id="last-updated" class="hidden md:inline text-[11px] text-slate-400"></span>
           <button id="refresh-btn" type="button" onclick="refreshDataNow()" title="รีเฟรชข้อมูลล่าสุด" aria-label="รีเฟรชข้อมูลล่าสุด" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
             <i id="refresh-icon" class="fa-solid fa-rotate text-sm" aria-hidden="true"></i>
-          </button>
-          <button id="quick-btn-billing" onclick="navigateTo('billing-create')" class="hidden sm:inline-flex items-center gap-1.5 bg-theme-primary hover:bg-theme-primary-hover text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm transition">
-            <i class="fa-solid fa-gauge-high"></i>
-            <span>จดมิเตอร์</span>
           </button>
           <button id="header-account-btn" type="button" onclick="openMoreSheet()" aria-label="บัญชีของฉันและเมนูเพิ่มเติม" class="lg:hidden w-9 h-9 rounded-full bg-theme-primary text-white font-bold text-sm flex items-center justify-center">A</button>
         </div>

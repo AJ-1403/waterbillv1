@@ -41,7 +41,7 @@ const MENU_STRUCTURE = [
   {
     id: 'master', label: 'ข้อมูลหลัก', icon: 'fa-solid fa-database', type: 'group', roles: ['admin', 'treasurer', 'staff'],
     children: [
-      { id: 'master-members', label: 'ลูกบ้าน / ผู้ใช้น้ำ', icon: 'fa-solid fa-users', roles: ['admin', 'treasurer', 'staff'] },
+      { id: 'master-members', label: 'ทะเบียนรายชื่อผู้ใช้น้ำ', icon: 'fa-solid fa-users', roles: ['admin', 'treasurer', 'staff'] },
       { id: 'master-rates', label: 'อัตราค่าน้ำ & VAT', icon: 'fa-solid fa-tags', roles: ['admin'] },
       { id: 'master-users', label: 'บัญชีเจ้าหน้าที่ & สิทธิ์', icon: 'fa-solid fa-user-shield', roles: ['admin'] }
     ]
@@ -200,37 +200,14 @@ window.addEventListener('popstate', () => {
 });
 
 function updateTopHeader(routeId) {
-  const titleEl = document.getElementById('top-page-title');
-  const breadEl = document.getElementById('top-breadcrumb');
-  let groupLabel = 'หน้าหลัก';
-  let pageLabel = 'ภาพรวม';
-
-  for (const item of MENU_STRUCTURE) {
-    if (item.id === routeId) {
-      groupLabel = 'หน้าหลัก';
-      pageLabel = menuLabel(item, currentUser.role);
-      break;
-    }
-    if (item.children) {
-      const found = item.children.find((c) => c.id === routeId);
-      if (found) {
-        groupLabel = menuLabel(item, currentUser.role);
-        pageLabel = menuLabel(found, currentUser.role);
-        openMenuGroups[item.id] = true;
-        break;
-      }
-    }
+  // แสดงเฉพาะชื่อหน้า (ไม่มี breadcrumb)
+  const item = findRouteItem(routeId);
+  const pageLabel = item ? menuLabel(item, currentUser.role) : 'ภาพรวม';
+  for (const group of MENU_STRUCTURE) {
+    if (group.children && group.children.some((c) => c.id === routeId)) { openMenuGroups[group.id] = true; break; }
   }
-
-  titleEl.innerText = pageLabel;
+  document.getElementById('top-page-title').innerText = pageLabel;
   document.title = pageLabel + ' · ประปาหมู่บ้าน';
-  breadEl.innerHTML = `
-    <span>ระบบประปาหมู่บ้าน</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span>${groupLabel}</span>
-    <i class="fa-solid fa-chevron-right text-[9px]"></i>
-    <span class="text-theme-primary font-semibold">${pageLabel}</span>
-  `;
 }
 
 /* =========================================================================
@@ -344,9 +321,6 @@ function enterApplication() {
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
   document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
-
-  const btnBill = document.getElementById('quick-btn-billing');
-  btnBill.classList.toggle('hidden', !['admin', 'staff'].includes(currentUser.role));
 
   startSessionTimer();
   if (appState) applyDataToShell();
