@@ -103,7 +103,7 @@ function renderBottomNav() {
       <span class="bn-label">${label}</span>
     </button>`;
   nav.innerHTML = tabs.map((t) => item(t[0], t[1], t[2], activeRoute === t[0], `navigateTo('${t[0]}')`, tabBadge(t[0]))).join('')
-    + item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0);
+    + (currentUser.role === 'member' ? '' : item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0));   // ผู้ใช้น้ำ: ออกจากระบบอยู่ที่หัวหน้า
   nav.hidden = false;
 }
 
@@ -293,61 +293,7 @@ function goBillHouse(houseNo) {
   navigateTo('billing-create', true);
 }
 
-/* หน้าหลักของลูกบ้าน: ยอดที่ต้องจ่ายอยู่บนสุด ปุ่มใหญ่ ไม่มีศัพท์บัญชี */
-function renderMemberHome(container) {
-  const me = appState.members.find((m) => m.houseNo === currentUser.houseNo) || {};
-  const mine = sortBillsDesc(getVisibleBills());
-  const due = mine.filter((b) => b.status === 'รอชำระเงิน');
-  const pending = mine.filter((b) => b.status === 'รอตรวจสอบ');
-  const dueSum = sumBy(due, (b) => b.totalAmount);
-  const last = mine[0];
-  const recent6 = mine.slice(0, 6).reverse();
-  const avg = recent6.length ? sumBy(recent6, (b) => b.units) / recent6.length : 0;
-
-  let hero;
-  if (due.length) {
-    hero = `<div class="text-xs opacity-80">ยอดที่ต้องชำระ</div>
-      <div class="fit-money text-4xl font-extrabold mt-1">${formatMoney(dueSum)} <span class="text-lg font-semibold">บาท</span></div>
-      <div class="text-sm opacity-90 mt-1">${due.length === 1 ? 'บิลรอบ ' + escapeHtml(cycleLabel(normMonth(due[0].billingMonth))) : due.length + ' บิลที่ยังไม่ชำระ'}</div>
-      <button type="button" onclick="${due.length === 1 ? `openMemberPayModal('${due[0].billId}')` : "navigateTo('billing-unpaid')"}" class="hero-btn mt-4"><i class="fa-solid fa-credit-card"></i> ${due.length === 1 ? 'ชำระเงิน' : 'ดูบิลที่ต้องชำระ'}</button>`;
-  } else if (pending.length) {
-    hero = `<div class="text-xs opacity-80">สถานะการชำระ</div><div class="text-2xl font-bold mt-1"><i class="fa-solid fa-hourglass-half mr-1"></i>รอเหรัญญิกตรวจสอบ</div>
-      <div class="text-sm opacity-90 mt-1">คุณแจ้งโอนแล้ว ${pending.length} บิล (${formatMoney(sumBy(pending, (b) => b.totalAmount))} บาท) ระบบจะอัปเดตเมื่อตรวจสอบเสร็จ</div>`;
-  } else {
-    hero = `<div class="text-xs opacity-80">สถานะการชำระ</div><div class="text-2xl font-bold mt-1"><i class="fa-solid fa-circle-check mr-1"></i>ไม่มียอดค้างชำระ</div>
-      <div class="text-sm opacity-90 mt-1">${last ? 'ขอบคุณที่ชำระค่าน้ำตรงเวลา' : 'ยังไม่มีบิลค่าน้ำ'}</div>`;
-  }
-  container.innerHTML = `
-    <section class="member-hero">
-      <div class="text-sm opacity-90">สวัสดี ${escapeHtml(currentUser.fullName)}</div>
-      <div class="text-xs opacity-75 mb-3">บ้านเลขที่ ${escapeHtml(currentUser.houseNo || '-')}</div>
-      ${hero}
-    </section>
-    <div class="grid grid-cols-3 gap-3">
-      ${kpiCard({ label: 'เลขมิเตอร์ล่าสุด', value: escapeHtml(me.lastMeter ?? 0), sub: 'ตามที่จดล่าสุด', icon: 'fa-gauge-high', tone: 'theme' })}
-      ${kpiCard({ label: 'ใช้น้ำล่าสุด', value: last ? last.units + ' <span class="text-xs font-normal">หน่วย</span>' : '-', sub: last ? 'รอบ ' + escapeHtml(cycleLabel(normMonth(last.billingMonth))) : '', icon: 'fa-water', tone: 'indigo' })}
-      ${kpiCard({ label: 'เฉลี่ยต่อเดือน', value: avg ? avg.toFixed(1) + ' <span class="text-xs font-normal">หน่วย</span>' : '-', sub: recent6.length ? recent6.length + ' เดือนล่าสุด' : '', icon: 'fa-chart-simple', tone: 'slate' })}
-    </div>
-    ${recent6.length > 1 ? `<section class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80"><h3 class="font-bold text-sm text-slate-800 mb-2">การใช้น้ำย้อนหลัง</h3><canvas id="memberUsageChart" height="140"></canvas></section>` : ''}
-    <section>
-      <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">บิลล่าสุดของฉัน</h3><button type="button" onclick="navigateTo('billing-history')" class="text-xs text-theme-primary font-semibold">ดูทั้งหมด →</button></div>
-      <div class="grid gap-3 md:grid-cols-2">${mine.slice(0, 3).map(renderBillCard).join('') || '<p class="text-sm text-slate-400 p-4 bg-white rounded-2xl border">ยังไม่มีบิลค่าน้ำ</p>'}</div>
-    </section>
-    <section class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80 text-sm">
-      <h3 class="font-bold text-slate-800 mb-2">ช่องทางชำระเงิน</h3>
-      ${appSettings().transferEnabled
-        ? `<p class="text-slate-600"><b>โอนเงิน:</b> ${escapeHtml(appState.bank.bankName)} เลขที่ ${escapeHtml(appState.bank.accountNo)} (${escapeHtml(appState.bank.accountName)}) แล้วกด “ชำระเงิน” เพื่อแนบสลิปหรือแจ้งเลขอ้างอิง</p>`
-        : '<p class="text-amber-700 bg-amber-50 rounded-lg p-2"><i class="fa-solid fa-circle-info"></i> ขณะนี้ปิดรับชำระด้วยการโอน ชำระได้เฉพาะเงินสด</p>'}
-      <p class="text-slate-600 mt-1"><b>เงินสด:</b> ชำระกับผู้เก็บเงินได้โดยตรง ผู้เก็บเงินจะบันทึกและออกใบเสร็จให้ ไม่ต้องกดแจ้งในระบบ</p>
-    </section>`;
-  if (recent6.length > 1 && window.Chart) {
-    activeCharts.push(new Chart(document.getElementById('memberUsageChart'), {
-      type: 'bar',
-      data: { labels: recent6.map((b) => cycleLabel(normMonth(b.billingMonth))), datasets: [{ label: 'หน่วยที่ใช้', data: recent6.map((b) => b.units), backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#1d4ed8', borderRadius: 6 }] },
-      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-    }));
-  }
-}
+/* หน้าหลักของลูกบ้าน: ดู views-member.js */
 
 /* ---------- 3. จดมิเตอร์ / ออกบิล: สถานะต่อรอบบิล + กันออกซ้ำ ---------- */
 let billingCycle = nowCycle();
@@ -636,7 +582,7 @@ function nextUnbilledAfter(houseNo) {
 function billActions(b, compact) {
   const role = currentUser.role, btn = (cls, fn, icon, text) => `<button type="button" onclick="${fn}" class="${cls} ${compact ? 'px-3 py-2' : 'px-2.5 py-1.5'} rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</button>`;
   let out = btn('bg-slate-800 text-white', `openReceiptModal('${b.billId}')`, 'fa-file-lines', b.status === 'ชำระแล้ว' ? 'ใบเสร็จ' : 'ใบแจ้งหนี้');
-  if (b.status === 'รอชำระเงิน' && role === 'member') out += btn('bg-emerald-600 text-white', `openMemberPayModal('${b.billId}')`, 'fa-credit-card', 'ชำระเงิน');
+  if (b.status === 'รอชำระเงิน' && role === 'member' && appSettings().transferEnabled) out += btn('bg-emerald-600 text-white', `openMemberPayModal('${b.billId}')`, 'fa-credit-card', 'ชำระเงิน');
   if (b.status === 'รอชำระเงิน' && canCollectCash()) out += btn('bg-emerald-600 text-white', `openCashReceiveModal('${b.billId}')`, 'fa-hand-holding-dollar', 'รับเงินสด');
   const slipAtt = ['admin', 'treasurer'].includes(role) || (role === 'member' && b.status !== 'รอชำระเงิน') ? billSlipAttachmentId(b) : '';
   if (slipAtt) out += btn('bg-slate-100 text-slate-700', `openAttachment('${escapeHtml(slipAtt)}')`, 'fa-image', 'ดูสลิป');
@@ -668,6 +614,7 @@ function renderBillCard(b) {
 let billListState = { onlyUnpaid: false, status: 'all', month: 'all', q: '' };
 
 function renderBillingListView(container, onlyUnpaid = false) {
+  if (currentUser.role === 'member') { renderMemberBillsView(container, onlyUnpaid); return; }
   billListState = { onlyUnpaid, status: onlyUnpaid ? 'open' : 'all', month: 'all', q: '' };
   const role = currentUser.role;
   const title = onlyUnpaid ? (role === 'member' ? 'บิลที่ต้องชำระ' : 'บิลค้างชำระ / รับเงิน') : (role === 'member' ? 'บิลของฉัน' : 'บิลทั้งหมด');

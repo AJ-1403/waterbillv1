@@ -160,7 +160,7 @@ function deleteRow(name, key, id) {
 
 /* คอลัมน์ที่ต้องเก็บเป็นข้อความ (กัน Sheets แปลง "12/2569" หรือ "99/1" เป็นวันที่ และกันเลข 0 นำหน้าหาย) */
 const TEXT_COLUMNS = ['bill_id', 'billing_month', 'house_no', 'user_id', 'username', 'full_name', 'phone', 'meter_no', 'last_meter',
-  'paid_date', 'created_at', 'updated_at', 'slip_ref', 'slip_url', 'date', 'effective_cycle', 'position', 'remittance_id',
+  'paid_date', 'transfer_at', 'created_at', 'updated_at', 'slip_ref', 'slip_url', 'date', 'effective_cycle', 'position', 'remittance_id',
   'transaction_id', 'reconciliation_id', 'attachment_id', 'ref_id', 'file_id'];
 
 /* เขียน object ลงแถว rowNo (1-based) ตามหัวคอลัมน์ คอลัมน์ที่ไม่ได้ส่งมาใช้ค่าเดิม (oldRow) */

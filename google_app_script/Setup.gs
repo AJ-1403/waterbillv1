@@ -58,7 +58,7 @@ function setupV71() {
   make('DeletedRecords', DELETED_HEADERS);
   make('Backups', BACKUP_HEADERS);
   ['Remittances', 'OtherTransactions', 'Reconciliations'].forEach(n => { const sh = SS.getSheetByName(n); if (sh) ensureColumns(sh, FINANCE_EXTRA_COLUMNS); });
-  ensureColumns(SS.getSheetByName('Bills'), ['price_per_unit', 'vat_percent', 'created_at', 'updated_by', 'updated_at']);
+  ensureColumns(SS.getSheetByName('Bills'), ['price_per_unit', 'vat_percent', 'created_at', 'updated_by', 'updated_at', 'transfer_at', 'transfer_amount']);
   ensureColumns(SS.getSheetByName('Users'), ['status', 'position']);
   // คอลัมน์ข้อความ: ตั้งรูปแบบเป็น Plain text ทั้งคอลัมน์ กัน "12/2569" / "99/1" กลายเป็นวันที่
   ['Bills', 'Users'].forEach(n => {
