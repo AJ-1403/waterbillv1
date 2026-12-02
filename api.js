@@ -4,11 +4,12 @@
 const WATER_API_URL = String(window.WATER_API_URL || '').trim();
 const WATER_SESSION_KEY = 'water_v5_session_token';
 const WATER_API_TIMEOUT_MS = 30000;
-const WATER_READ_ACTIONS = ['getAllData', 'login', 'logout', 'recordAuditLog', 'getSlip', 'getPublicInfo'];
+const WATER_READ_ACTIONS = ['getAllData', 'getSyncState', 'login', 'logout', 'recordAuditLog', 'getSlip', 'getAttachment', 'listRecovery', 'getPublicInfo'];
 
 let waterPending = 0;
 let waterBarTimer = null;
 let waterWritesPending = 0;        // จำนวนคำสั่งเขียนข้อมูลที่ยังค้างอยู่
+let waterLastWriteVersion = 0;    // เลขเวอร์ชันข้อมูลจากคำสั่งเขียนล่าสุดของเครื่องนี้ (ข้อมูลที่โหลดต้องใหม่อย่างน้อยเท่านี้)
 let waterLastWriteAt = 0;          // เวลาที่มีการเขียนข้อมูลล่าสุด (เริ่ม/จบ) ใช้ทิ้งผล refresh ที่อาจเก่ากว่าข้อมูลที่เพิ่งบันทึก
 let waterLastClick = { el: null, at: 0 };
 let waterDataInflight = null;
@@ -115,8 +116,10 @@ function waterApiRequest(action, data = {}, token = '', opts = {}) {
   }).then(async (response) => {
     if (!response.ok) throw new Error('API ตอบกลับ HTTP ' + response.status);
     const result = await response.json();
+    if (isWrite && result && result.data_version) waterLastWriteVersion = Math.max(waterLastWriteVersion, waterVersionNum(result.data_version));
     if (!result || result.status !== 'success') {
       const err = new Error(result?.message || 'ไม่สามารถดำเนินการได้');
+      if (result && result.code) err.code = result.code;
       err.sessionExpired = /Session หมดอายุ/.test(err.message);
       throw err;
     }
@@ -134,11 +137,18 @@ function waterApiRequest(action, data = {}, token = '', opts = {}) {
 }
 
 function waterWriteActivitySince(t) { return waterWritesPending > 0 || waterLastWriteAt >= t; }
+/* เลขเวอร์ชันรูปแบบ "<ms>-<สุ่ม>" → ใช้เลขหน้าเทียบลำดับ */
+function waterVersionNum(v) { return parseInt(String(v || '').split('-')[0], 10) || 0; }
+/* ข้อมูลชุดนี้รวมทุกรายการที่เครื่องนี้บันทึกไปแล้วหรือยัง (ใช้ตัดสินว่าจะรับผลโหลดเบื้องหลังได้ไหม) */
+function waterSnapshotIncludesOwnWrites(version) {
+  if (waterWritesPending > 0) return false;
+  return waterVersionNum(version) >= waterLastWriteVersion;
+}
 
 /* ล็อกอิน: ขอข้อมูลทั้งหมดมาพร้อมกันในคำขอเดียว (with_data) → เร็วขึ้นหนึ่ง round-trip
    ถ้า Apps Script เป็นเวอร์ชันเก่าที่ไม่ส่ง data กลับมา หน้าเว็บจะโหลดข้อมูลแยกเองตามปกติ */
-async function waterLogin(username, password) {
-  const result = await waterApiRequest('login', { username, password, with_data: true }, '', { toast: false, busyButton: false });
+async function waterLogin(username, password, turnstileToken) {
+  const result = await waterApiRequest('login', { username, password, with_data: true, turnstile_token: turnstileToken || '' }, '', { toast: false, busyButton: false });
   if (!result.session_token || !result.user) throw new Error('API ไม่ส่งข้อมูล Session กลับมา');
   sessionStorage.setItem(WATER_SESSION_KEY, result.session_token);
   return { user: result.user, data: result.data || null };
@@ -188,16 +198,46 @@ function waterDeepClean(value) {
   return value;
 }
 
+/* ตัวเลขจากชีตอาจมีจุลภาคคั่นหลักพัน (เช่น "1,250.00") → แปลงให้ถูกต้อง ไม่กลายเป็น NaN/0 */
+function waterNum(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  const n = Number(String(v ?? '').replace(/,/g, '').trim());
+  return isFinite(n) ? n : 0;
+}
+
+/* สวิตช์ระบบจากเซิร์ฟเวอร์ (ใช้ร่วมกับการซิงก์เรียลไทม์ใน views-v71.js) */
+function mapSettings(s) {
+  s = s || {};
+  const on = (v, def) => (v === undefined || v === null || v === '' ? def : v === true || String(v) === 'true');
+  return {
+    transferEnabled: on(s.transfer_enabled, true),
+    billingEnabled: on(s.billing_enabled, true),
+    billingAutoClose: on(s.billing_auto_close, false),
+    billerCanCollect: on(s.biller_can_collect, false),
+    closedCycles: Array.isArray(s.closed_cycles) ? s.closed_cycles.map(String) : []
+  };
+}
+
+function waterMapRate(r) {
+  r = r || {};
+  return { id: String(r.rate_id || ''), effectiveCycle: String(r.effective_cycle || ''),
+    pricePerUnit: waterNum(r.price_per_unit), serviceFee: waterNum(r.service_fee),
+    meterFee: waterNum(r.meter_fee), vatPercent: waterNum(r.vat_percent),
+    note: String(r.note || ''), createdBy: String(r.created_by || ''), createdAt: String(r.created_at || '') };
+}
+
 function waterMapData(data) {
   data = waterDeepClean(data);
+  const num = waterNum;
   const users = (data.users || []).map(u => ({
     id: String(u.user_id || ''), userId: String(u.user_id || ''),
     username: String(u.username || u.house_no || ''),
     fullName: String(u.full_name || ''), role: u.role === 'resident' ? 'member' : u.role,
     houseNo: String(u.house_no || ''), phone: String(u.phone || ''),
-    meterNo: String(u.meter_no || ''), lastMeter: Number(u.last_meter || 0),
+    meterNo: String(u.meter_no || ''), lastMeter: num(u.last_meter),
+    status: String(u.status || 'active').toLowerCase(),
     active: String(u.status || 'active').toLowerCase() !== 'inactive',
-    position: u.position || ''
+    position: String(u.position || '')
   }));
   const bank = data.bank || {}, village = data.village || {}, rates = data.rates || {};
   const members = users.filter(u => u.role === 'member');
@@ -205,15 +245,16 @@ function waterMapData(data) {
     billId: String(b.bill_id || ''), billingMonth: String(b.billing_month || ''),
     houseNo: String(b.house_no || ''), userId: String(b.user_id || ''),
     memberName: String(b.full_name || ''), fullName: String(b.full_name || ''),
-    prevMeter: Number(b.prev_meter || 0), currMeter: Number(b.curr_meter || 0),
-    units: Number(b.units || 0), waterCost: Number(b.water_cost || 0),
-    serviceFee: Number(b.service_fee || 0), meterFee: Number(b.meter_fee || 0),
-    vat: Number(b.vat || 0), totalAmount: Number(b.total_amount || 0),
+    prevMeter: num(b.prev_meter), currMeter: num(b.curr_meter),
+    units: num(b.units), waterCost: num(b.water_cost),
+    serviceFee: num(b.service_fee), meterFee: num(b.meter_fee),
+    vat: num(b.vat), totalAmount: num(b.total_amount),
     status: String(b.status || 'รอชำระเงิน'), slipUrl: b.slip_url || '',
-    paidDate: b.paid_date || '', paymentMethod: b.payment_method || '', slipRef: b.slip_ref || b.slip_url || '',
+    paidDate: b.paid_date || '', paymentMethod: b.payment_method || '', slipRef: b.slip_ref || (/^(ATT:|data:|HAS_SLIP)/.test(String(b.slip_url || '')) ? '' : (b.slip_url || '')),
     collectedBy: b.collected_by || '', verifiedBy: b.verified_by || '',
     issuedBy: b.created_by || '', createdBy: b.created_by || ''
   }));
+  const rateSchedule = (data.rate_schedule || []).map(waterMapRate);
   return {
     users: users.filter(u => u.role !== 'member'), members, bills,
     village: { name: village.village_name || '', address: village.address || '',
@@ -221,12 +262,17 @@ function waterMapData(data) {
       themeColor: /^#[0-9a-fA-F]{6}$/.test(village.theme_color || '') ? village.theme_color.toLowerCase() : '' },
     bank: { bankName: bank.bank_name || '', accountName: bank.account_name || '',
       accountNo: bank.account_no || '', qrUrl: bank.qr_url || '' },
-    rates: { pricePerUnit: Number(rates.price_per_unit || 0), serviceFee: Number(rates.service_fee || 0),
-      vatPercent: Number(rates.vat_percent || 0), meterFee: Number(rates.meter_fee || 0) },
+    rates: { pricePerUnit: num(rates.price_per_unit), serviceFee: num(rates.service_fee),
+      vatPercent: num(rates.vat_percent), meterFee: num(rates.meter_fee), effectiveCycle: String(rates.effective_cycle || '') },
+    rateSchedule,
+    settings: mapSettings(data.settings),
+    dataVersion: String(data.data_version || ''),
+    serverCycle: String(data.server_cycle || ''),
     security: { timeoutMinutes: 15 },
-    remittances: (data.remittances || []).map(r => ({ id:r.remittance_id || '', date:r.date || '', collectorName:r.collector_name || '', amount:Number(r.amount || 0), note:r.note || '', status:r.status || '', receivedBy:r.received_by || '' })),
-    otherTransactions: (data.other_transactions || []).map(r => ({ id:r.transaction_id || '', date:r.date || '', type:r.type || '', category:r.category || '', amount:Number(r.amount || 0), note:r.note || '', recordedBy:r.recorded_by || '' })),
-    reconciliations: (data.reconciliations || []).map(r => ({ id:r.reconciliation_id || '', date:r.date || '', systemBalance:Number(r.system_balance || 0), countedCash:Number(r.counted_cash || 0), bankBalance:Number(r.bank_balance || 0), diff:Number(r.diff || 0), note:r.note || '', auditor:r.auditor || '' })),
-    auditLogs: (data.audit_logs || []).map(r => ({ id:r.log_id || '', timestamp:r.timestamp || '', actor:r.actor || '', action:r.action || '', detail:r.detail || '', status:r.status || '' }))
+    remittances: (data.remittances || []).map(r => ({ id:r.remittance_id || '', date:r.date || '', collectorName:r.collector_name || '', amount:num(r.amount), note:r.note || '', status:r.status || '', receivedBy:r.received_by || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    otherTransactions: (data.other_transactions || []).map(r => ({ id:r.transaction_id || '', date:r.date || '', type:r.type || '', category:r.category || '', amount:num(r.amount), note:r.note || '', recordedBy:r.recorded_by || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    reconciliations: (data.reconciliations || []).map(r => ({ id:r.reconciliation_id || '', date:r.date || '', systemBalance:num(r.system_balance), countedCash:num(r.counted_cash), bankBalance:num(r.bank_balance), diff:num(r.diff), note:r.note || '', auditor:r.auditor || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    auditLogs: (data.audit_logs || []).map(r => ({ id:r.log_id || '', timestamp:r.timestamp || '', actor:r.actor || '', action:r.action || '', detail:r.detail || '', status:r.status || '' })),
+    attachments: (data.attachments || []).map(a => ({ id:String(a.attachment_id || ''), fileName:a.file_name || '', mime:a.mime || '', size:num(a.size), refType:a.ref_type || '', refId:String(a.ref_id || ''), note:a.note || '', uploadedBy:a.uploaded_by || '', uploadedAt:a.uploaded_at || '' }))
   };
 }
