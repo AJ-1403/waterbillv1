@@ -582,7 +582,7 @@ function nextUnbilledAfter(houseNo) {
 function billActions(b, compact) {
   const role = currentUser.role, btn = (cls, fn, icon, text) => `<button type="button" onclick="${fn}" class="${cls} ${compact ? 'px-3 py-2' : 'px-2.5 py-1.5'} rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</button>`;
   let out = btn('bg-slate-800 text-white', `openReceiptModal('${b.billId}')`, 'fa-file-lines', b.status === 'ชำระแล้ว' ? 'ใบเสร็จ' : 'ใบแจ้งหนี้');
-  if (b.status === 'รอชำระเงิน' && role === 'member') out += btn('bg-emerald-600 text-white', `openMemberPayModal('${b.billId}')`, 'fa-credit-card', 'ชำระเงิน');
+  if (b.status === 'รอชำระเงิน' && role === 'member' && appSettings().transferEnabled) out += btn('bg-emerald-600 text-white', `openMemberPayModal('${b.billId}')`, 'fa-credit-card', 'ชำระเงิน');
   if (b.status === 'รอชำระเงิน' && canCollectCash()) out += btn('bg-emerald-600 text-white', `openCashReceiveModal('${b.billId}')`, 'fa-hand-holding-dollar', 'รับเงินสด');
   const slipAtt = ['admin', 'treasurer'].includes(role) || (role === 'member' && b.status !== 'รอชำระเงิน') ? billSlipAttachmentId(b) : '';
   if (slipAtt) out += btn('bg-slate-100 text-slate-700', `openAttachment('${escapeHtml(slipAtt)}')`, 'fa-image', 'ดูสลิป');

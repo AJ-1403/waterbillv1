@@ -408,3 +408,28 @@ body.role-member .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0px))
 @media (min-width:420px){.pay-when{grid-template-columns:1fr 1fr}}
 .pay-form{background:#fff;border:1px solid #e2e8f0;border-radius:1rem;padding:1rem}
 .mb-pay-item+.mb-pay-item{margin-top:.5rem;padding-top:1rem;border-top:1px dashed #cbd5e1}
+
+/* ---------- ส่วนหัวหน้า "ชำระเงิน" / "บิลของฉัน" ---------- */
+.mb-ph{background:#fff;border:1px solid #e2e8f0;border-radius:1.25rem;padding:1.05rem 1.1rem 1.1rem;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.05);display:grid;gap:.9rem}
+.mb-ph:before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--primary)}
+.mb-ph-top{display:flex;align-items:center;gap:.8rem}
+.mb-ph-icon{width:2.75rem;height:2.75rem;flex-shrink:0;border-radius:.9rem;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.mb-ph h1{font-size:1.25rem;font-weight:700;color:#0f172a;line-height:1.3}
+.mb-ph-house{font-size:.78rem;color:#64748b;margin-top:.1rem}
+.mb-ph-house i{font-size:.7rem;margin-right:.2rem;color:var(--primary)}
+.mb-ph-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem}
+.mb-ph-stat{background:#f8fafc;border:1px solid #eef2f7;border-radius:.85rem;padding:.55rem .8rem;min-width:0}
+.mb-ph-stat dt{font-size:.7rem;color:#64748b;font-weight:500}
+.mb-ph-stat dd{font-size:1.15rem;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;line-height:1.35;overflow-wrap:anywhere}
+.mb-ph-stat dd small{font-size:.72rem;font-weight:500;color:#64748b}
+.mb-ph-stat.is-due{background:#fef2f2;border-color:#fee2e2}.mb-ph-stat.is-due dt,.mb-ph-stat.is-due dd small{color:#b91c1c}.mb-ph-stat.is-due dd{color:#991b1b}
+.mb-ph-stat.is-pending{background:#fffbeb;border-color:#fef3c7}.mb-ph-stat.is-pending dd{color:#92400e;font-size:.92rem}
+.mb-ph-stat.is-paid{background:#ecfdf5;border-color:#d1fae5}.mb-ph-stat.is-paid dd{color:#065f46;font-size:.92rem}
+@media (min-width:768px){.mb-ph{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:1.25rem 1.5rem}.mb-ph-stats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(9.5rem,auto)}}
+
+/* ปิดรับโอน: แจ้งให้ชำระเงินสดแทนปุ่มชำระเงิน */
+.mb-cash-only{display:flex;gap:.75rem;align-items:flex-start;background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:1rem;padding:.85rem 1rem}
+.mb-cash-only>i{flex-shrink:0;width:2.3rem;height:2.3rem;border-radius:.75rem;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;font-size:1rem}
+.mb-cash-only b{display:block;font-size:.9rem;color:#78350f}
+.mb-cash-only p{font-size:.78rem;margin-top:.15rem;line-height:1.55}
+.mb-cash-only strong{color:#92400e}

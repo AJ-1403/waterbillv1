@@ -36,13 +36,15 @@ const meterDigits = (v) => escapeHtml(String(v ?? 0).padStart(5, '0'));
 const memberBills = () => sortBillsDesc(getVisibleBills());
 
 /* หัวของหน้าผู้ใช้น้ำ (แทนแถบหัวของแอป) */
-function memberHeader(kicker, title, sub) {
-  return `<header class="mb-hello">
-    <div class="min-w-0">${kicker ? `<p>${kicker}</p>` : ''}<h1 class="truncate">${title}</h1>${sub ? `<p class="mb-sub">${sub}</p>` : ''}</div>
-    <div class="flex items-center gap-2 shrink-0">
-      <span class="mb-house"><small>บ้านเลขที่</small>${escapeHtml(currentUser.houseNo || '-')}</span>
-      <button type="button" onclick="logoutUser()" class="mb-logout" aria-label="ออกจากระบบ" title="ออกจากระบบ"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i></button>
+function memberHeader(icon, title, stats) {
+  return `<header class="mb-ph">
+    <div class="mb-ph-top">
+      <span class="mb-ph-icon" aria-hidden="true"><i class="fa-solid ${icon}"></i></span>
+      <div class="min-w-0 flex-1"><h1 class="truncate">${title}</h1>
+        <p class="mb-ph-house"><i class="fa-solid fa-house" aria-hidden="true"></i> บ้านเลขที่ ${escapeHtml(currentUser.houseNo || '-')}</p></div>
+      <button type="button" onclick="logoutUser()" class="mb-hero-logout" aria-label="ออกจากระบบ" title="ออกจากระบบ"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>ออกจากระบบ</span></button>
     </div>
+    ${stats && stats.length ? `<dl class="mb-ph-stats">${stats.map((x) => `<div class="mb-ph-stat ${x.tone ? 'is-' + x.tone : ''}"><dt>${x.label}</dt><dd>${x.value}${x.unit ? ` <small>${x.unit}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
   </header>`;
 }
 
@@ -72,6 +74,11 @@ function memberBillSlip(b, prevBill) {
 function memberBillActions(b) {
   const doc = `<button type="button" onclick="openReceiptModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-ghost ${b.status === 'รอชำระเงิน' ? '' : 'flex-1'}" aria-label="${b.status === 'ชำระแล้ว' ? 'ดูใบเสร็จ' : 'ดูใบแจ้งหนี้ / พิมพ์'}"><i class="fa-solid ${b.status === 'ชำระแล้ว' ? 'fa-receipt' : 'fa-print'}" aria-hidden="true"></i><span class="${b.status === 'รอชำระเงิน' ? 'hidden sm:inline' : ''}">${b.status === 'ชำระแล้ว' ? 'ดูใบเสร็จ' : 'ใบแจ้งหนี้ / พิมพ์'}</span></button>`;
   if (b.status !== 'รอชำระเงิน') return `<div class="mb-actions">${doc}</div>`;
+  if (!appSettings().transferEnabled) {
+    return `<div class="mb-cash-only" role="note"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
+        <div><b>ขณะนี้รับชำระเฉพาะเงินสด</b><p>กรุณาชำระ <strong>${formatMoney(b.totalAmount)} บาท</strong> กับผู้เก็บเงินของหมู่บ้าน ผู้เก็บเงินจะบันทึกในระบบและออกใบเสร็จให้</p></div></div>
+      <div class="mb-actions">${doc.replace('mb-btn mb-btn-ghost ', 'mb-btn mb-btn-ghost flex-1 ').replace('hidden sm:inline', '')}</div>`;
+  }
   return `<div class="mb-actions"><button type="button" onclick="openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระเงิน</button>${doc}</div>
     <p class="mb-note">จ่ายเงินสดกับผู้เก็บเงินได้ ไม่ต้องกดแจ้งในระบบ</p>`;
 }
@@ -82,8 +89,7 @@ function memberTimelineSteps(b) {
   const slip = billSlipAttachmentId(b);
   const slipBtn = slip ? `<button type="button" onclick="openAttachment('${escapeHtml(slip)}')" class="mb-tl-link"><i class="fa-solid fa-image" aria-hidden="true"></i> ดูสลิปที่ส่ง</button>` : '';
   if (b.status === 'รอชำระเงิน') return [issued,
-    { state: 'now', icon: 'fa-wallet', title: 'รอคุณชำระเงิน', sub: 'โอนแล้วกด “ชำระเงิน” เพื่อแนบสลิป หรือจ่ายเงินสดกับผู้เก็บเงิน' },
-    { state: 'todo', icon: 'fa-magnifying-glass', title: 'เหรัญญิกตรวจยอดเงิน', sub: 'เฉพาะการโอน' },
+    { state: 'now', icon: 'fa-wallet', title: 'รอคุณชำระเงิน', sub: appSettings().transferEnabled ? 'โอนแล้วกด “ชำระเงิน” เพื่อแนบสลิป หรือจ่ายเงินสดกับผู้เก็บเงิน' : 'ชำระเงินสดกับผู้เก็บเงินของหมู่บ้าน' },
     { state: 'todo', icon: 'fa-receipt', title: 'ชำระเสร็จ รับใบเสร็จ', sub: '' }];
   if (b.status === 'รอตรวจสอบ') return [issued,
     { state: 'done', icon: 'fa-paper-plane', title: 'คุณแจ้งโอนเงินแล้ว', sub: b.transferAt ? `โอนเมื่อ ${formatTransferAt(b.transferAt)}` : (b.paidDate ? `แจ้งเมื่อ ${formatStamp(b.paidDate)}` : ''), extra: (b.slipRef ? `<span class="mb-tl-ref">เลขที่รายการ ${escapeHtml(b.slipRef)}</span>` : '') + slipBtn },
@@ -214,8 +220,11 @@ function renderMemberBillsView(container, onlyOpen) {
   if (onlyOpen) {
     const open = mine.filter((b) => b.status !== 'ชำระแล้ว');
     const due = open.filter((b) => b.status === 'รอชำระเงิน');
-    const sub = due.length ? `ค้างชำระ ${due.length} บิล รวม ${formatMoney(sumBy(due, (b) => b.totalAmount))} บาท` : open.length ? 'แจ้งโอนครบแล้ว รอเหรัญญิกตรวจสอบ' : 'ไม่มียอดค้างชำระ';
-    container.innerHTML = `<div class="mb-page">${memberHeader('', 'ชำระเงิน', sub)}
+    const stats = due.length
+      ? [{ label: 'ค้างชำระ', value: `${due.length}`, unit: 'บิล', tone: 'due' }, { label: 'ยอดที่ต้องชำระ', value: formatMoney(sumBy(due, (b) => b.totalAmount)), unit: 'บาท', tone: 'due' }]
+      : open.length ? [{ label: 'สถานะ', value: 'แจ้งโอนครบแล้ว รอเหรัญญิกตรวจสอบ', tone: 'pending' }]
+        : [{ label: 'สถานะ', value: 'ไม่มียอดค้างชำระ', tone: 'paid' }];
+    container.innerHTML = `<div class="mb-page">${memberHeader('fa-wallet', 'ชำระเงิน', stats)}
       ${open.length ? open.map((b) => { const i = mine.indexOf(b); return `<div class="mb-grid mb-pay-item">
           <div class="mb-col">${memberBillSlip(b, mine[i + 1])}${memberBillActions(b)}</div>
           <div class="mb-col">${memberTimeline(b)}</div></div>`; }).join('')
@@ -226,10 +235,12 @@ function renderMemberBillsView(container, onlyOpen) {
   }
   const year = String(new Date().getFullYear() + 543);
   const paidThisYear = mine.filter((b) => b.status === 'ชำระแล้ว' && cycleParts(b.billingMonth).year === year);
-  const sub = mine.length ? `ปี ${year} ชำระแล้ว ${paidThisYear.length} บิล · รวม ${formatMoney(sumBy(paidThisYear, (b) => b.totalAmount))} บาท` : 'ยังไม่มีบิลค่าน้ำ';
+  const stats = mine.length
+    ? [{ label: `ชำระแล้ว ปี ${year}`, value: `${paidThisYear.length}`, unit: 'บิล' }, { label: 'ยอดรวมปีนี้', value: formatMoney(sumBy(paidThisYear, (b) => b.totalAmount)), unit: 'บาท' }]
+    : [{ label: 'สถานะ', value: 'ยังไม่มีบิลค่าน้ำ' }];
   const tabs = [['all', 'ทั้งหมด'], ['รอชำระเงิน', 'ค้างชำระ'], ['รอตรวจสอบ', 'รอตรวจ'], ['ชำระแล้ว', 'ชำระแล้ว']];
   const count = (k) => (k === 'all' ? mine.length : mine.filter((b) => b.status === k).length);
-  container.innerHTML = `<div class="mb-page">${memberHeader('', 'บิลของฉัน', sub)}
+  container.innerHTML = `<div class="mb-page">${memberHeader('fa-file-invoice', 'บิลของฉัน', stats)}
     <div class="mb-tabs" role="group" aria-label="กรองตามสถานะ">${tabs.map(([k, l]) => `<button type="button" onclick="setMemberListFilter('${k}')" class="mb-tab ${memberListFilter === k ? 'is-active' : ''}" aria-pressed="${memberListFilter === k}">${l}${k !== 'all' && count(k) ? ` <span>${count(k)}</span>` : ''}</button>`).join('')}</div>
     <div id="mb-list-body"></div></div>`;
   paintMemberList();
@@ -261,7 +272,7 @@ function memberBillCard(b, withPay) {
       <span class="min-w-0"><b class="mb-bill-st">${line}</b><small>มิเตอร์ ${escapeHtml(b.prevMeter)} → ${escapeHtml(b.currMeter)} · ${escapeHtml(b.units)} หน่วย</small></span>
       <span class="mb-bill-amt"><b>${formatMoney(b.totalAmount)}</b><span class="mb-pill ${st.cls}">${st.pill}</span></span>
     </button>
-    ${withPay && b.status === 'รอชำระเงิน' ? `<button type="button" onclick="openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay mb-bill-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระ ${formatMoney(b.totalAmount)} บาท</button>` : ''}
+    ${withPay && b.status === 'รอชำระเงิน' && appSettings().transferEnabled ? `<button type="button" onclick="openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay mb-bill-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระ ${formatMoney(b.totalAmount)} บาท</button>` : ''}
   </article>`;
 }
 
@@ -273,7 +284,7 @@ function openMemberBillDetail(billId) {
     <div class="flex justify-between items-center"><h3 class="font-bold text-base">บิลรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}</h3>
       <button type="button" onclick="closeModal()" class="text-slate-500 p-1" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
     ${memberBillSlip(b, mine[mine.indexOf(b) + 1])}
-    ${b.status === 'รอชำระเงิน' ? `<div class="mb-actions"><button type="button" onclick="closeModal();openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระเงิน</button><button type="button" onclick="closeModal();openReceiptModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-ghost" aria-label="ใบแจ้งหนี้ / พิมพ์"><i class="fa-solid fa-print" aria-hidden="true"></i></button></div>` : ''}
+    ${b.status === 'รอชำระเงิน' ? memberBillActions(b).replace(/openMemberPayModal\(/g, 'closeModal();openMemberPayModal(').replace(/openReceiptModal\(/g, 'closeModal();openReceiptModal(') : ''}
     ${memberTimeline(b).replace(/openReceiptModal\(/g, 'closeModal();openReceiptModal(')}
   </div>`, 'max-w-md');
 }
