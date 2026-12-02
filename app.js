@@ -336,6 +336,7 @@ function enterApplication() {
   document.getElementById('sidebar-user-role').innerText = getRoleLabel(currentUser.role);
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
   document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
+  document.body.classList.toggle('role-member', currentUser.role === 'member');   // ผู้ใช้น้ำ: ไม่มีแถบหัว หัวอยู่ในแต่ละหน้า
 
   startSessionTimer();
   if (typeof startRealtimeSync === 'function') startRealtimeSync();
@@ -479,6 +480,7 @@ function lockSessionNow(reason = false) {
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
   if (typeof stopRealtimeSync === 'function') stopRealtimeSync();
   currentUser = null;
+  document.body.classList.remove('role-member');
   appState = null;
   dataStatus = 'idle';
   lastDataAt = 0;

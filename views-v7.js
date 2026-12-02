@@ -293,116 +293,7 @@ function goBillHouse(houseNo) {
   navigateTo('billing-create', true);
 }
 
-/* หน้าหลักของลูกบ้าน (แบบ "ใบแจ้งค่าน้ำ"): บิลล่าสุดหน้าตาเหมือนบิลกระดาษ อ่านจากบนลงล่างได้ว่าทำไมต้องจ่ายเท่านี้
-   กด "ชำระเงิน" แล้วค่อยเปิดหน้าต่างโอน/แนบสลิป (มือถือเป็นแผ่นล่าง เดสก์ท็อปเป็นป๊อปอัป) */
-const MEMBER_STAMP = { 'รอชำระเงิน': ['ยังไม่ชำระ', 'is-due'], 'รอตรวจสอบ': ['รอตรวจสอบ', 'is-pending'], 'ชำระแล้ว': ['ชำระแล้ว', 'is-paid'] };
-const TH_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-function shortCycle(billingMonth) {                 // "11/2569" → "พ.ย. 69"
-  const m = /^(\d{2})\/(\d{4})$/.exec(normMonth(billingMonth));
-  return m ? `${TH_MONTHS_SHORT[Number(m[1]) - 1] || m[1]} ${m[2].slice(-2)}` : cycleLabel(normMonth(billingMonth));
-}
-function formatTransferAt(v) {                     // "2026-12-02 10:32" → "2 ธ.ค. 69 10:32 น."
-  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(v || ''));
-  return m ? `${Number(m[3])} ${TH_MONTHS_SHORT[Number(m[2]) - 1]} ${String(Number(m[1]) + 543).slice(-2)} ${m[4]}:${m[5]} น.` : String(v || '');
-}
-const meterDigits = (v) => escapeHtml(String(v ?? 0).padStart(5, '0'));
-
-function memberBillSlip(b, prevBill) {
-  const [stampText, stampCls] = MEMBER_STAMP[b.status] || [b.status, 'is-due'];
-  const rate = b.units > 0 ? b.waterCost / b.units : 0;
-  const diff = prevBill ? b.units - prevBill.units : null;
-  const diffText = diff === null ? '' : diff === 0 ? ' · เท่ากับเดือนก่อน' : ` · ${diff > 0 ? 'มากกว่า' : 'น้อยกว่า'}เดือนก่อน ${Math.abs(diff)} หน่วย`;
-  const line = (label, v) => `<div class="mb-line"><span>${label}</span><span>${formatMoney(v)}</span></div>`;
-  return `<article class="mb-slip" aria-label="ใบแจ้งค่าน้ำรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}">
-    <div class="mb-head">
-      <div class="min-w-0"><h2>ใบแจ้งค่าน้ำประปา</h2><p>รอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))} · เลขที่ ${escapeHtml(b.billId)}</p></div>
-      <span class="mb-stamp ${stampCls}">${escapeHtml(stampText)}</span>
-    </div>
-    <div class="mb-meter"><div><span>ครั้งก่อน</span><b>${meterDigits(b.prevMeter)}</b></div><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><div><span>ครั้งนี้</span><b>${meterDigits(b.currMeter)}</b></div></div>
-    <div class="mb-use">ใช้น้ำ <b>${escapeHtml(b.units)}</b> หน่วย${diffText}</div>
-    ${line(rate ? `ค่าน้ำ ${b.units} หน่วย × ${formatMoney(rate)} บาท` : 'ค่าน้ำ', b.waterCost)}
-    ${b.serviceFee ? line('ค่าบริการ', b.serviceFee) : ''}
-    ${b.meterFee ? line('ค่ารักษามิเตอร์', b.meterFee) : ''}
-    ${b.vat ? line('ภาษีมูลค่าเพิ่ม', b.vat) : ''}
-    <div class="mb-total"><span>${b.status === 'ชำระแล้ว' ? 'ยอดที่ชำระ' : 'รวมที่ต้องชำระ'}</span><b class="fit-money">${formatMoney(b.totalAmount)}<small>บาท</small></b></div>
-  </article><div class="mb-tear" aria-hidden="true"></div>`;
-}
-
-function memberSlipActions(b, due) {
-  const receipt = `<button type="button" onclick="openReceiptModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-ghost" aria-label="${b.status === 'ชำระแล้ว' ? 'ดูใบเสร็จ' : 'ดูใบแจ้งหนี้ / พิมพ์'}"><i class="fa-solid fa-print" aria-hidden="true"></i><span class="hidden sm:inline">${b.status === 'ชำระแล้ว' ? 'ใบเสร็จ' : 'พิมพ์'}</span></button>`;
-  let main = '', note = '';
-  if (b.status === 'รอชำระเงิน') {
-    main = `<button type="button" onclick="openMemberPayModal('${escapeHtml(b.billId)}')" class="mb-btn mb-btn-pay"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ชำระเงิน</button>`;
-    note = 'จ่ายเงินสดกับผู้เก็บเงินได้ ไม่ต้องกดแจ้งในระบบ';
-  } else if (b.status === 'รอตรวจสอบ') {
-    main = `<div class="mb-state is-pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><span>แจ้งโอนแล้ว${b.transferAt ? ' · โอนเมื่อ ' + escapeHtml(formatTransferAt(b.transferAt)) : ''}<br><small>รอเหรัญญิกตรวจสอบ หน้านี้จะอัปเดตเองเมื่อตรวจเสร็จ</small></span></div>`;
-  } else {
-    main = `<div class="mb-state is-paid"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>ชำระเรียบร้อยแล้ว${b.paidDate ? '<br><small>' + escapeHtml(b.paidDate) + '</small>' : ''}</span></div>`;
-  }
-  const more = due.length > 1 ? `<button type="button" onclick="navigateTo('billing-unpaid')" class="mb-more"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ยังมีบิลค้างรวม ${due.length} บิล ${formatMoney(sumBy(due, (x) => x.totalAmount))} บาท · ดูทั้งหมด</button>` : '';
-  return `<div class="mb-actions">${main}${receipt}</div>${note ? `<p class="mb-note">${note}</p>` : ''}${more}`;
-}
-
-function renderMemberHome(container) {
-  const mine = sortBillsDesc(getVisibleBills());
-  const due = mine.filter((b) => b.status === 'รอชำระเงิน');
-  const pending = mine.filter((b) => b.status === 'รอตรวจสอบ');
-  const focus = due[0] || pending[0] || mine[0];
-  const prevOf = (b) => mine[mine.indexOf(b) + 1];
-  const others = mine.filter((b) => b !== focus).slice(0, 4);
-  const series = mine.slice(0, 12).reverse();
-  const avg = series.length ? sumBy(series, (b) => b.units) / series.length : 0;
-  const subtitle = due.length ? `มีค่าน้ำ ${due.length} บิลที่ยังไม่ชำระ` : pending.length ? 'แจ้งโอนแล้ว รอเหรัญญิกตรวจสอบ' : mine.length ? 'ไม่มียอดค้างชำระ ขอบคุณที่ชำระตรงเวลา' : 'ยังไม่มีบิลค่าน้ำ';
-
-  container.innerHTML = `
-    <header class="mb-hello">
-      <div class="min-w-0"><p>สวัสดี</p><h1 class="truncate">คุณ${escapeHtml(currentUser.fullName)}</h1><p class="mb-sub">${subtitle}</p></div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="mb-house"><small>บ้านเลขที่</small>${escapeHtml(currentUser.houseNo || '-')}</span>
-        <button type="button" onclick="logoutUser()" class="mb-logout lg:hidden" aria-label="ออกจากระบบ" title="ออกจากระบบ"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span class="hidden sm:inline">ออกจากระบบ</span></button>
-      </div>
-    </header>
-    <div class="mb-grid">
-      <div class="mb-col">
-        ${focus ? memberBillSlip(focus, prevOf(focus)) + memberSlipActions(focus, due)
-          : '<div class="mb-empty"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i><p>ยังไม่มีบิลค่าน้ำ เมื่อผู้จดมิเตอร์ออกบิลแล้วจะแสดงที่นี่ทันที</p></div>'}
-      </div>
-      <div class="mb-col">
-        ${series.length > 1 ? `<section class="mb-card">
-          <div class="mb-card-h"><h3>การใช้น้ำย้อนหลัง</h3><span>เฉลี่ย ${avg.toFixed(1)} หน่วย/เดือน</span></div>
-          <div class="mb-chart"><canvas id="memberUsageChart" role="img" aria-label="กราฟหน่วยน้ำที่ใช้ ${series.length} เดือนล่าสุด"></canvas></div>
-        </section>` : ''}
-        ${others.length ? `<section class="mb-card">
-          <div class="mb-card-h"><h3>บิลก่อนหน้า</h3><button type="button" onclick="navigateTo('billing-history')" class="mb-link">ดูทั้งหมด</button></div>
-          <div class="mb-rows">${others.map((b) => `<button type="button" onclick="openReceiptModal('${escapeHtml(b.billId)}')" class="mb-row">
-            <span class="mb-row-m">${escapeHtml(shortCycle(b.billingMonth))}</span>
-            <span class="mb-row-u">${escapeHtml(b.units)} หน่วย ${statusBadge(b.status)}</span>
-            <b>${formatMoney(b.totalAmount)}</b></button>`).join('')}</div>
-        </section>` : ''}
-      </div>
-    </div>`;
-
-  if (series.length > 1 && window.Chart) {
-    const css = getComputedStyle(document.documentElement);
-    const primary = css.getPropertyValue('--primary').trim() || '#1d4ed8';
-    const light = css.getPropertyValue('--primary-border').trim() || '#bfdbfe';
-    const focusIdx = series.indexOf(focus);
-    activeCharts.push(new Chart(document.getElementById('memberUsageChart'), {
-      data: {
-        labels: series.map((b) => shortCycle(b.billingMonth)),
-        datasets: [
-          { type: 'bar', label: 'หน่วยที่ใช้', data: series.map((b) => b.units), backgroundColor: series.map((_, i) => (i === focusIdx ? primary : light)), borderRadius: 6, maxBarThickness: 36, order: 2 },
-          { type: 'line', label: 'ค่าเฉลี่ย', data: series.map(() => Number(avg.toFixed(1))), borderColor: '#64748b', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, order: 1 }
-        ]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => ctx.datasetIndex === 0 ? `${ctx.parsed.y} หน่วย · ${formatMoney(series[ctx.dataIndex].totalAmount)} บาท` : `เฉลี่ย ${ctx.parsed.y} หน่วย` } } },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eef2f7' } }, x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, font: { size: 10 } } } }
-      }
-    }));
-  }
-}
+/* หน้าหลักของลูกบ้าน: ดู views-member.js */
 
 /* ---------- 3. จดมิเตอร์ / ออกบิล: สถานะต่อรอบบิล + กันออกซ้ำ ---------- */
 let billingCycle = nowCycle();
@@ -723,6 +614,7 @@ function renderBillCard(b) {
 let billListState = { onlyUnpaid: false, status: 'all', month: 'all', q: '' };
 
 function renderBillingListView(container, onlyUnpaid = false) {
+  if (currentUser.role === 'member') { renderMemberBillsView(container, onlyUnpaid); return; }
   billListState = { onlyUnpaid, status: onlyUnpaid ? 'open' : 'all', month: 'all', q: '' };
   const role = currentUser.role;
   const title = onlyUnpaid ? (role === 'member' ? 'บิลที่ต้องชำระ' : 'บิลค้างชำระ / รับเงิน') : (role === 'member' ? 'บิลของฉัน' : 'บิลทั้งหมด');
