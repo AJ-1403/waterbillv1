@@ -452,3 +452,9 @@ body.role-member .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0px))
 @media (min-width:1280px){.mb-hist{grid-template-columns:minmax(0,1fr) minmax(0,27rem)}}
 .mb-hist-detail{display:none}
 @media (min-width:1024px){.mb-hist-detail{display:grid}.mb-hist-detail:empty{display:none}}
+
+/* เดสก์ท็อป: เมนูด้านข้างอยู่กับที่ เลื่อนเฉพาะเนื้อหาฝั่งขวา (เมนูยาวเลื่อนในตัวเองได้) */
+@media (min-width:1024px){
+  #app-sidebar{position:sticky;top:0;height:100vh;height:100dvh;align-self:flex-start}
+  #sidebar-nav-menu{overscroll-behavior:contain;min-height:0}
+}

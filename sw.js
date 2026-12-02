@@ -1,4 +1,4 @@
-const CACHE_NAME = 'village-water-v71-20261203d';
+const CACHE_NAME = 'village-water-v71-20261203e';
 const ASSETS = ['./index.html', './treasurer/treasurer.html', './style.css', './env-config.js', './api.js', './crypto.js', './app.js', './views-v7.js', './views-v71.js', './slip-reader.js', './views-member.js', './treasurer/treasurer.js', './manifest.json'];
 
 self.addEventListener('install', (event) => {
