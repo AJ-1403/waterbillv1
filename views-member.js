@@ -216,7 +216,9 @@ function renderMemberBillsView(container, onlyOpen) {
     const due = open.filter((b) => b.status === 'รอชำระเงิน');
     const sub = due.length ? `ค้างชำระ ${due.length} บิล รวม ${formatMoney(sumBy(due, (b) => b.totalAmount))} บาท` : open.length ? 'แจ้งโอนครบแล้ว รอเหรัญญิกตรวจสอบ' : 'ไม่มียอดค้างชำระ';
     container.innerHTML = `<div class="mb-page">${memberHeader('', 'ชำระเงิน', sub)}
-      ${open.length ? `<div class="mb-list">${open.map((b) => memberBillCard(b, true)).join('')}</div>`
+      ${open.length ? open.map((b) => { const i = mine.indexOf(b); return `<div class="mb-grid mb-pay-item">
+          <div class="mb-col">${memberBillSlip(b, mine[i + 1])}${memberBillActions(b)}</div>
+          <div class="mb-col">${memberTimeline(b)}</div></div>`; }).join('')
         : `<div class="mb-empty"><i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i><p><b>ไม่มีค่าน้ำค้างชำระ</b><br>ขอบคุณที่ชำระตรงเวลา บิลใหม่จะแสดงที่นี่ทันทีที่ออก</p>
           <button type="button" onclick="navigateTo('billing-history')" class="mb-link mt-2">ดูบิลที่ผ่านมา</button></div>`}
 </div>`;

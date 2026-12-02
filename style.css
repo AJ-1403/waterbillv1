@@ -362,34 +362,49 @@ body.role-member .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0px))
 .mb-page{display:grid;gap:1rem;min-width:0}
 @media (min-width:1024px){.mb-page{gap:1.25rem}}
 
-/* หัวหน้าหลักผู้ใช้น้ำ: คำทักทาย + สถานะ + หน้าปัดมิเตอร์ (พื้นน้ำเงินเข้ม) */
-.mb-hero{background:#0c1f33;color:#e2e8f0;border-radius:1.25rem;padding:1.1rem 1.1rem 1.25rem;display:grid;gap:1.1rem;position:relative;overflow:hidden}
-.mb-hero:after{content:'';position:absolute;right:-3rem;top:-3rem;width:10rem;height:10rem;border-radius:999px;background:radial-gradient(circle,rgba(56,189,248,.18),transparent 70%);pointer-events:none}
+/* หัวหน้าหลักผู้ใช้น้ำ: คำทักทาย + สถานะ + หน้าปัดมิเตอร์ (สีตามธีมของหมู่บ้าน เข้าชุดกับใบแจ้งค่าน้ำ) */
+.mb-hero{background:#fff;border:1px solid #e2e8f0;border-radius:1.25rem;padding:1.1rem 1.1rem 1.2rem;display:grid;gap:1rem;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.mb-hero:before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--primary)}
 .mb-hero-who{display:grid;gap:.85rem;min-width:0}
 .mb-hero-top{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem}
-.mb-hero-hi{font-size:.8rem;color:#7dd3fc}
-.mb-hero h1{font-size:1.35rem;font-weight:700;color:#fff;line-height:1.3}
-.mb-hero-house{font-size:.78rem;color:#94a3b8;margin-top:.15rem}
-.mb-hero-house i{font-size:.7rem;margin-right:.2rem}
-.mb-hero-logout{display:inline-flex;align-items:center;gap:.45rem;flex-shrink:0;height:2.5rem;padding:0 .8rem;border-radius:.8rem;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.06);color:#fecaca;font-family:inherit;font-size:.78rem;font-weight:600}
+.mb-hero-hi{font-size:.8rem;color:var(--primary);font-weight:600}
+.mb-hero h1{font-size:1.35rem;font-weight:700;color:#0f172a;line-height:1.3}
+.mb-hero-house{font-size:.78rem;color:#64748b;margin-top:.15rem}
+.mb-hero-house i{font-size:.7rem;margin-right:.2rem;color:var(--primary)}
+.mb-hero-logout{display:inline-flex;align-items:center;gap:.45rem;flex-shrink:0;height:2.5rem;padding:0 .8rem;border-radius:.8rem;border:1px solid #e2e8f0;background:#fff;color:#b91c1c;font-family:inherit;font-size:.78rem;font-weight:600}
+.mb-hero-logout:hover{background:#fef2f2}
 .mb-hero-logout span{display:none}
 @media (min-width:640px){.mb-hero-logout span{display:inline}}
 @media (min-width:1024px){.mb-hero-logout{display:none}}
-.mb-hero-status{display:flex;align-items:center;gap:.55rem;border-radius:.8rem;padding:.6rem .8rem;font-size:.85rem;font-weight:500;background:rgba(255,255,255,.07);color:#e2e8f0}
-.mb-hero-status b{margin-left:auto;font-size:1rem;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
-.mb-hero-status.is-due{background:rgba(239,68,68,.16);color:#fecaca}.mb-hero-status.is-due i{color:#f87171}
-.mb-hero-status.is-pending{background:rgba(245,158,11,.16);color:#fde68a}.mb-hero-status.is-pending i{color:#fbbf24}
-.mb-hero-status.is-paid{background:rgba(16,185,129,.16);color:#a7f3d0}.mb-hero-status.is-paid i{color:#34d399}
-.mb-odo-box{text-align:center;border-top:1px solid #1e3a5f;padding-top:1rem}
-.mb-odo-label{font-size:.78rem;color:#7dd3fc;letter-spacing:.02em}
+.mb-hero-status{display:flex;align-items:center;gap:.55rem;border-radius:.8rem;padding:.6rem .8rem;font-size:.85rem;font-weight:500;background:#f1f5f9;color:#334155}
+.mb-hero-status b{margin-left:auto;font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb-hero-status.is-due{background:#fef2f2;color:#991b1b}.mb-hero-status.is-due i{color:#dc2626}
+.mb-hero-status.is-pending{background:#fffbeb;color:#92400e}.mb-hero-status.is-pending i{color:#d97706}
+.mb-hero-status.is-paid{background:#ecfdf5;color:#065f46}.mb-hero-status.is-paid i{color:#059669}
+.mb-odo-box{text-align:center;background:var(--primary-light);border:1px solid var(--primary-border);border-radius:1rem;padding:.9rem .75rem}
+.mb-odo-label{font-size:.78rem;color:var(--primary);font-weight:600}
 .mb-odo{display:flex;justify-content:center;align-items:flex-end;gap:.3rem;margin-top:.55rem}
-.mb-odo span{width:2.6rem;height:3.6rem;border-radius:.55rem;background:#132f4c;display:grid;place-items:center;font-size:2.1rem;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;box-shadow:inset 0 -.9rem 0 rgba(0,0,0,.18)}
-.mb-odo span.is-last{background:#7f1d1d}
-.mb-odo em{font-style:normal;font-size:.75rem;color:#94a3b8;margin-left:.3rem;padding-bottom:.25rem}
-.mb-odo-sub{font-size:.75rem;color:#94a3b8;margin-top:.55rem}
-@media (max-width:359px){.mb-odo span{width:2.2rem;height:3.1rem;font-size:1.75rem}}
+.mb-odo span{width:2.6rem;height:3.5rem;border-radius:.55rem;background:#fff;border:1px solid var(--primary-border);display:grid;place-items:center;font-size:2.05rem;font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums;box-shadow:inset 0 -.85rem 0 rgba(15,23,42,.035)}
+.mb-odo span.is-last{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:inset 0 -.85rem 0 rgba(0,0,0,.12)}
+.mb-odo em{font-style:normal;font-size:.75rem;color:#64748b;margin-left:.3rem;padding-bottom:.25rem}
+.mb-odo-sub{font-size:.75rem;color:#475569;margin-top:.55rem}
+@media (max-width:359px){.mb-odo span{width:2.2rem;height:3rem;font-size:1.7rem}}
 @media (min-width:768px){
   .mb-hero{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:1.4rem 1.6rem;gap:1.5rem}
   .mb-hero-who{align-self:stretch;align-content:space-between}
-  .mb-odo-box{border-top:0;border-left:1px solid #1e3a5f;padding:0 0 0 1.6rem}
+  .mb-odo-box{padding:1rem 1.4rem}
 }
+
+/* ฟอร์มแจ้งโอน */
+.pay-label{display:block;font-size:.75rem;font-weight:600;color:#334155;margin-bottom:.3rem}
+.pay-input{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:.75rem;padding:.7rem .8rem;font-size:.9rem;background:#fff;font-family:inherit;color:#0f172a}
+.pay-input:focus{outline:2px solid var(--primary);outline-offset:0;border-color:var(--primary)}
+.pay-input.is-mismatch{border-color:#f59e0b;background:#fffbeb}
+.pay-money{position:relative}
+.pay-money .pay-input{padding-right:3rem;font-size:1.05rem;font-weight:600}
+.pay-money span{position:absolute;right:.9rem;top:50%;transform:translateY(-50%);font-size:.85rem;color:#64748b;pointer-events:none}
+.pay-hint{font-size:.72rem;color:#92400e;margin-top:.3rem}
+.pay-when{display:grid;gap:.75rem}
+@media (min-width:420px){.pay-when{grid-template-columns:1fr 1fr}}
+.pay-form{background:#fff;border:1px solid #e2e8f0;border-radius:1rem;padding:1rem}
+.mb-pay-item+.mb-pay-item{margin-top:.5rem;padding-top:1rem;border-top:1px dashed #cbd5e1}

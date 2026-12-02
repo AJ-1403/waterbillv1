@@ -250,7 +250,7 @@ function waterMapData(data) {
     serviceFee: num(b.service_fee), meterFee: num(b.meter_fee),
     vat: num(b.vat), totalAmount: num(b.total_amount),
     status: String(b.status || 'รอชำระเงิน'), slipUrl: b.slip_url || '',
-    paidDate: b.paid_date || '', transferAt: String(b.transfer_at || ''), paymentMethod: b.payment_method || '', slipRef: b.slip_ref || (/^(ATT:|data:|HAS_SLIP)/.test(String(b.slip_url || '')) ? '' : (b.slip_url || '')),
+    paidDate: b.paid_date || '', transferAt: String(b.transfer_at || ''), transferAmount: b.transfer_amount === '' || b.transfer_amount == null ? null : num(b.transfer_amount), paymentMethod: b.payment_method || '', slipRef: b.slip_ref || (/^(ATT:|data:|HAS_SLIP)/.test(String(b.slip_url || '')) ? '' : (b.slip_url || '')),
     collectedBy: b.collected_by || '', verifiedBy: b.verified_by || '',
     issuedBy: b.created_by || '', createdBy: b.created_by || '', createdAt: String(b.created_at || '')
   }));

@@ -16,7 +16,7 @@ function normalizeBillingMonth(value) {
 function writeBillRow(sheet, headers, rowIndex, obj, oldRow) {
   // ค่าเงินที่อ่านจากชีตเป็นข้อความ (getDisplayValues) แปลงกลับเป็นตัวเลขก่อนเขียน เพื่อให้ SUM ในชีตใช้ได้
   const out = Object.assign({}, obj);
-  ['prev_meter', 'curr_meter', 'units', 'water_cost', 'service_fee', 'meter_fee', 'vat', 'total_amount', 'price_per_unit', 'vat_percent']
+  ['prev_meter', 'curr_meter', 'units', 'water_cost', 'service_fee', 'meter_fee', 'vat', 'total_amount', 'price_per_unit', 'vat_percent', 'transfer_amount']
     .forEach(k => { if (out[k] !== undefined && out[k] !== '' && isFinite(toNum(out[k]))) out[k] = toNum(out[k]); });
   setRowObject(sheet, rowIndex + 1, headers, out, oldRow);
 }
@@ -118,7 +118,7 @@ function editBillRecord(user, data) {
     if (data.status && data.status !== old.status) {
       if ([BILL_STATUS.UNPAID, BILL_STATUS.PENDING, BILL_STATUS.PAID].indexOf(data.status) < 0) return { status: 'error', message: 'สถานะบิลไม่ถูกต้อง' };
       next.status = data.status;
-      if (data.status === BILL_STATUS.UNPAID) Object.assign(next, { paid_date: '', payment_method: '', verified_by: '', collected_by: '', slip_ref: '', slip_url: '', transfer_at: '' });
+      if (data.status === BILL_STATUS.UNPAID) Object.assign(next, { paid_date: '', payment_method: '', verified_by: '', collected_by: '', slip_ref: '', slip_url: '', transfer_at: '', transfer_amount: '' });
       if (data.status === BILL_STATUS.PAID) {
         const method = data.payment_method === PAY_METHOD.TRANSFER ? PAY_METHOD.TRANSFER : PAY_METHOD.CASH;
         Object.assign(next, { payment_method: method, paid_date: old.paid_date || nowText(), verified_by: actorName(user),
@@ -177,14 +177,26 @@ function cleanTransferAt(value) {
   return { value: m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5] };
 }
 
-function updateBillPayment(user, id, method, slipRef, attachmentId, transferAt) {
+/* จำนวนเงินที่ลูกบ้านกรอกว่าโอนจริง (ไม่บังคับสำหรับแอปรุ่นเก่า) — ให้เหรัญญิกเทียบกับยอดบิล */
+function cleanTransferAmount(value) {
+  const s = String(value === undefined || value === null ? '' : value).replace(/,/g, '').trim();
+  if (!s) return { value: '' };
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(s)) return { error: 'จำนวนเงินที่โอนไม่ถูกต้อง' };
+  const n = Number(s);
+  if (!(n > 0) || n > 1000000) return { error: 'จำนวนเงินที่โอนไม่ถูกต้อง' };
+  return { value: Math.round(n * 100) / 100 };
+}
+
+function updateBillPayment(user, id, method, slipRef, attachmentId, transferAt, transferAmount) {
   if (!publicSettings().transfer_enabled) return { status: 'error', code: 'TRANSFER_DISABLED', message: 'ขณะนี้ปิดรับชำระด้วยการโอน กรุณาชำระเงินสดกับผู้เก็บเงิน' };
   const ref = cleanText(slipRef, 120);
   if (!ref && !attachmentId) return { status: 'error', message: 'กรุณากรอกเลขอ้างอิงหรือแนบสลิป' };
   const when = cleanTransferAt(transferAt);
   if (when.error) return { status: 'error', message: when.error };
+  const amount = cleanTransferAmount(transferAmount);
+  if (amount.error) return { status: 'error', message: amount.error };
   return withWriteLock(() => {
-    ensureColumns(SS.getSheetByName('Bills'), ['transfer_at']);     // ชีตเดิมที่ยังไม่มีคอลัมน์นี้
+    ensureColumns(SS.getSheetByName('Bills'), ['transfer_at', 'transfer_amount']);     // ชีตเดิมที่ยังไม่มีคอลัมน์นี้
     const bills = readTable('Bills');
     const r = findRowIndex(bills, 'bill_id', id);
     if (r < 1) return { status: 'error', message: 'ไม่พบบิล' };
@@ -197,10 +209,10 @@ function updateBillPayment(user, id, method, slipRef, attachmentId, transferAt) 
       if (!att || att.ref_type !== 'bill' || String(att.ref_id) !== String(id)) return { status: 'error', message: 'ไฟล์สลิปไม่ถูกต้อง' };
       slipUrl = 'ATT:' + att.attachment_id;
     }
-    const next = Object.assign({}, old, { status: BILL_STATUS.PENDING, slip_ref: ref, slip_url: slipUrl, paid_date: nowText(), transfer_at: when.value,
+    const next = Object.assign({}, old, { status: BILL_STATUS.PENDING, slip_ref: ref, slip_url: slipUrl, paid_date: nowText(), transfer_at: when.value, transfer_amount: amount.value,
       payment_method: PAY_METHOD.TRANSFER, collected_by: 'โอนเข้าบัญชีหมู่บ้าน', verified_by: '' });
     writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
-    appendAuditRow(user, 'แจ้งโอนเงินชำระค่าน้ำ', 'บิล ' + id + ' บ้าน ' + old.house_no + ' ยอด ' + old.total_amount + ' อ้างอิง ' + (ref || '-') + (when.value ? ' โอนเมื่อ ' + when.value : '') + (attachmentId ? ' (แนบสลิป)' : ''));
+    appendAuditRow(user, 'แจ้งโอนเงินชำระค่าน้ำ', 'บิล ' + id + ' บ้าน ' + old.house_no + ' ยอด ' + old.total_amount + ' อ้างอิง ' + (ref || '-') + (when.value ? ' โอนเมื่อ ' + when.value : '') + (amount.value !== '' ? ' จำนวน ' + amount.value : '') + (attachmentId ? ' (แนบสลิป)' : ''));
     return { status: 'success', bill: next };
   });
 }
@@ -231,7 +243,7 @@ function approveBillStatus(user, id, status, method) {
       if (current === BILL_STATUS.PENDING && cashOnly) return { status: 'error', code: 'STATE_CHANGED', message: 'บิลนี้ลูกบ้านแจ้งโอนไว้แล้ว รอเหรัญญิกตรวจสลิป' };
       if (current !== BILL_STATUS.UNPAID && current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'สถานะบิลเปลี่ยนไปแล้ว กรุณารีเฟรช' };
       next = Object.assign({}, old, { status: BILL_STATUS.PAID, payment_method: PAY_METHOD.CASH, paid_date: nowText(), collected_by: actor,
-        verified_by: role === 'treasurer' ? actor : '', slip_ref: current === BILL_STATUS.PENDING ? '' : old.slip_ref, transfer_at: current === BILL_STATUS.PENDING ? '' : old.transfer_at });
+        verified_by: role === 'treasurer' ? actor : '', slip_ref: current === BILL_STATUS.PENDING ? '' : old.slip_ref, transfer_at: current === BILL_STATUS.PENDING ? '' : old.transfer_at, transfer_amount: current === BILL_STATUS.PENDING ? '' : old.transfer_amount });
       logAction = 'รับชำระค่าน้ำด้วยเงินสด';
     } else if (status === BILL_STATUS.PAID) {
       if (current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'บิลนี้ไม่ได้อยู่ในสถานะรอตรวจสอบแล้ว กรุณารีเฟรช' };
@@ -239,7 +251,7 @@ function approveBillStatus(user, id, status, method) {
       logAction = 'อนุมัติสลิปโอนเงิน';
     } else {
       if (current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'ปฏิเสธได้เฉพาะบิลที่รอตรวจสอบ กรุณารีเฟรช' };
-      next = Object.assign({}, old, { status: BILL_STATUS.UNPAID, verified_by: '', paid_date: '', payment_method: '', collected_by: '', transfer_at: '' });
+      next = Object.assign({}, old, { status: BILL_STATUS.UNPAID, verified_by: '', paid_date: '', payment_method: '', collected_by: '', transfer_at: '', transfer_amount: '' });
       logAction = 'ปฏิเสธสลิปโอนเงิน';
     }
     writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);

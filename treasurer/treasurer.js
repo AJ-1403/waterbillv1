@@ -183,6 +183,7 @@ function renderTrPayers(container) {
                         <p class="text-xs text-slate-500">วันที่แจ้งโอน: ${escapeHtml(b.paidDate)}</p>
                         ${b.transferAt ? `<p class="text-xs text-slate-600">โอนเมื่อ (ตามที่ลูกบ้านกรอก): <b>${escapeHtml(typeof formatTransferAt === 'function' ? formatTransferAt(b.transferAt) : b.transferAt)}</b></p>` : ''}
                         <p class="text-xs text-slate-600">เลขอ้างอิงสลิป: <b class="font-mono">${escapeHtml(b.slipRef || '-')}</b></p>
+                        ${b.transferAmount != null ? `<p class="text-xs ${Math.abs(b.transferAmount - b.totalAmount) > 0.009 ? 'font-semibold text-red-700' : 'text-slate-600'}">ยอดที่แจ้งว่าโอน: <b>${formatMoney(b.transferAmount)} บาท</b>${Math.abs(b.transferAmount - b.totalAmount) > 0.009 ? ' (ไม่ตรงกับยอดบิล)' : ''}</p>` : ''}
                         ${duplicateSlipRefNote(b)}
                       </div>
                       <div class="text-right">

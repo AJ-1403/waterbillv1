@@ -1011,14 +1011,14 @@ function openMemberPayModal(billId) {
     return;
   }
   const bank = appState.bank, now = slipDefaultDateTime(null);
+  const mine = typeof memberBills === 'function' ? memberBills() : [];
+  const idx = mine.findIndex((x) => x.billId === b.billId);
+  const slip = typeof memberBillSlip === 'function' ? memberBillSlip(b, idx >= 0 ? mine[idx + 1] : null) : '';
   openModal(`
-    <div class="p-5 sm:p-6 space-y-4">
+    <div class="p-4 sm:p-6 space-y-4 bg-slate-100">
       <div class="flex justify-between items-center"><h3 class="font-bold text-base">ชำระค่าน้ำ รอบ ${esc(cycleLabel(normMonth(b.billingMonth)))}</h3>
-        <button type="button" onclick="closeModal()" class="text-slate-400 p-1" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="text-center">
-        <div class="text-xs text-slate-500">ยอดที่ต้องโอน</div>
-        <div class="fit-money text-3xl font-extrabold text-theme-primary tabular-nums">${formatMoney(b.totalAmount)} <span class="text-lg">บาท</span></div>
-      </div>
+        <button type="button" onclick="closeModal()" class="text-slate-500 p-1" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
+      ${slip}
       <div class="pay-acct ${bank.qrUrl ? 'has-qr' : ''}">
         ${bank.qrUrl ? `<img src="${esc(bank.qrUrl)}" alt="QR รับเงินเข้าบัญชีหมู่บ้าน" class="pay-qr" loading="lazy">` : ''}
         <div class="min-w-0">
@@ -1028,83 +1028,85 @@ function openMemberPayModal(billId) {
           <button type="button" onclick="copyText('${esc(bank.accountNo)}','เลขบัญชี')" class="mt-2 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold"><i class="fa-regular fa-copy"></i> คัดลอกเลขบัญชี</button>
         </div>
       </div>
-      <form id="pay-submit-form" class="space-y-3 text-sm" novalidate>
-        <div class="text-xs font-semibold text-slate-700">โอนแล้ว แนบสลิปเพื่อให้ระบบกรอกข้อมูลให้</div>
+      <form id="pay-submit-form" class="pay-form space-y-3 text-sm" novalidate>
+        <div class="text-sm font-semibold text-slate-800">แจ้งโอนเงิน</div>
         <label for="pay-slip-file" class="slip-drop" id="pay-slip-drop">
           <input type="file" id="pay-slip-file" accept="image/jpeg,image/png,image/webp" class="sr-only">
           <span id="pay-slip-empty" class="block"><i class="fa-solid fa-image text-xl text-theme-primary block mb-1"></i>แตะเพื่อเลือกรูปสลิป</span>
           <span id="pay-slip-chosen" class="hidden items-center gap-3 text-left w-full"><img id="pay-slip-thumb" alt="" class="w-11 h-14 object-cover rounded-md border bg-white"><span class="min-w-0"><span id="pay-slip-name" class="block truncate font-semibold text-slate-700"></span><span class="text-xs text-theme-primary">แตะเพื่อเปลี่ยนรูป</span></span></span>
         </label>
-        <p id="pay-slip-status" class="slip-status hidden" aria-live="polite"></p>
-        <div><label class="block text-xs font-semibold mb-1" for="pay-slip-ref">เลขที่รายการ / เลขอ้างอิง</label>
-          <input type="text" id="pay-slip-ref" maxlength="120" autocomplete="off" class="w-full border border-slate-300 rounded-xl p-3 font-mono" placeholder="อ่านจากสลิปอัตโนมัติ หรือพิมพ์เอง" /></div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="block text-xs font-semibold mb-1" for="pay-date">วันที่โอน *</label>
-            <input type="date" id="pay-date" required value="${now.date}" max="${now.date}" class="w-full border border-slate-300 rounded-xl p-2.5"></div>
-          <div><label class="block text-xs font-semibold mb-1" for="pay-time">เวลาโอน *</label>
-            <input type="time" id="pay-time" required value="${now.time}" class="w-full border border-slate-300 rounded-xl p-2.5"></div>
+        <div><label class="pay-label" for="pay-slip-ref">เลขที่รายการ / เลขอ้างอิง</label>
+          <input type="text" id="pay-slip-ref" maxlength="120" autocomplete="off" class="pay-input font-mono" placeholder="เช่น 015336104713BTF03544" /></div>
+        <div><label class="pay-label" for="pay-amount">จำนวนเงินที่โอน *</label>
+          <div class="pay-money"><input type="text" inputmode="decimal" id="pay-amount" required autocomplete="off" value="${Number(b.totalAmount).toFixed(2)}" class="pay-input tabular-nums" aria-describedby="pay-amount-hint"><span>บาท</span></div>
+          <p id="pay-amount-hint" class="pay-hint hidden"></p></div>
+        <div class="pay-when">
+          <div><label class="pay-label" for="pay-date">วันที่โอน *</label>
+            <input type="date" id="pay-date" required value="${now.date}" max="${now.date}" class="pay-input"></div>
+          <div><label class="pay-label" for="pay-time">เวลาโอน *</label>
+            <input type="time" id="pay-time" required value="${now.time}" class="pay-input"></div>
         </div>
-        <p class="text-[11px] text-slate-500"><i class="fa-solid fa-circle-info"></i> ข้อมูลที่ระบบอ่านจากสลิปแก้ไขได้ถ้าไม่ตรง ต้องมีสลิปหรือเลขอ้างอิงอย่างใดอย่างหนึ่ง เหรัญญิกจะตรวจยอดเข้าบัญชีอีกครั้ง</p>
-        <button type="submit" class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2"><i class="fa-solid fa-paper-plane"></i>แจ้งโอนเงิน</button>
+        <button type="submit" class="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2"><i class="fa-solid fa-paper-plane"></i>แจ้งโอนเงิน</button>
+        <p class="text-[11px] text-slate-500 text-center">ต้องมีสลิปหรือเลขอ้างอิงอย่างใดอย่างหนึ่ง เหรัญญิกจะตรวจยอดเข้าบัญชีก่อนยืนยัน</p>
       </form>
     </div>`, 'max-w-md');
   bindMemberPayForm(b);
 }
 
-/* ผูกฟอร์มแจ้งโอน: เลือกสลิป → อ่าน QR/ตัวอักษร → เติมเฉพาะช่องที่ผู้ใช้ยังไม่ได้แก้ */
+/* ผูกฟอร์มแจ้งโอน: เลือกสลิป → อ่าน QR/ตัวอักษรเงียบ ๆ เบื้องหลัง → เติมเฉพาะช่องที่ผู้ใช้ยังไม่ได้แก้
+   ไม่แสดงข้อความสถานะการอ่าน (ตามที่ผู้ใช้ต้องการ) ช่องที่ระบบเติมจะมีพื้นเขียวอ่อน แก้ไขได้ทุกช่อง */
 function bindMemberPayForm(b) {
   const $ = (id) => document.getElementById(id);
-  const fileInput = $('pay-slip-file'), refInput = $('pay-slip-ref'), dateInput = $('pay-date'), timeInput = $('pay-time');
+  const fileInput = $('pay-slip-file'), refInput = $('pay-slip-ref'), dateInput = $('pay-date'), timeInput = $('pay-time'), amtInput = $('pay-amount');
   const touched = new Set();
-  [refInput, dateInput, timeInput].forEach((el) => el.addEventListener('input', () => { touched.add(el.id); el.classList.remove('is-autofilled'); }));
+  const parseAmt = () => { const n = Number(String(amtInput.value).replace(/[, ]/g, '')); return isFinite(n) ? n : NaN; };
+  const checkAmount = () => {
+    const hint = $('pay-amount-hint'), n = parseAmt();
+    const off = amtInput.value.trim() !== '' && isFinite(n) && Math.abs(n - Number(b.totalAmount)) > 0.009;
+    hint.classList.toggle('hidden', !off);
+    amtInput.classList.toggle('is-mismatch', off);
+    if (off) hint.textContent = `ยอดไม่ตรงกับบิล (${formatMoney(b.totalAmount)} บาท) ตรวจสอบอีกครั้ง หรือส่งได้ถ้าโอนยอดนี้จริง`;
+  };
+  [refInput, dateInput, timeInput, amtInput].forEach((el) => el.addEventListener('input', () => { touched.add(el.id); el.classList.remove('is-autofilled'); if (el === amtInput) checkAmount(); }));
   const fill = (el, value) => { if (!value || touched.has(el.id)) return false; el.value = value; el.classList.add('is-autofilled'); return true; };
-  const status = (html, tone) => { const s = $('pay-slip-status'); s.innerHTML = html; s.className = 'slip-status ' + (tone || ''); };
   let readToken = 0, thumbUrl = '';
 
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
     const token = ++readToken;
     if (thumbUrl) URL.revokeObjectURL(thumbUrl);
-    if (!file) { $('pay-slip-empty').classList.remove('hidden'); $('pay-slip-chosen').classList.add('hidden'); $('pay-slip-status').classList.add('hidden'); return; }
+    if (!file) { $('pay-slip-empty').classList.remove('hidden'); $('pay-slip-chosen').classList.add('hidden'); return; }
     thumbUrl = URL.createObjectURL(file);
     $('pay-slip-thumb').src = thumbUrl; $('pay-slip-name').textContent = file.name;
     $('pay-slip-empty').classList.add('hidden'); $('pay-slip-chosen').classList.remove('hidden'); $('pay-slip-chosen').classList.add('flex');
     const def = slipDefaultDateTime(file);
     fill(dateInput, def.date); fill(timeInput, def.time);
-    status('<span class="loading-spinner"></span> กำลังอ่านเลขที่รายการจาก QR บนสลิป…');
-    const found = [];
     const qr = await readSlipQr(file).catch(() => null);
     if (token !== readToken) return;
-    if (qr && fill(refInput, qr.ref)) found.push('เลขที่รายการ');
-    const fromBank = qr && qr.bank ? ` (โอนจากธนาคาร${esc(qr.bank)})` : '';
-    status(`<span class="loading-spinner"></span> ${found.length ? 'อ่าน' + found.join(', ') + 'แล้ว · ' : ''}กำลังอ่านวันที่และเวลาโอน…`);
+    if (qr) fill(refInput, qr.ref);
     let txt = null;
     try { txt = await readSlipText(file); } catch (e) { txt = null; }
-    if (token !== readToken) return;
-    if (txt) {
-      if (fill(dateInput, txt.date)) found.push('วันที่');
-      if (txt.date && fill(timeInput, txt.time)) found.push('เวลา');
-      if (!qr && fill(refInput, txt.ref)) found.push('เลขที่รายการ');
-    }
-    const warn = txt && txt.amount && Math.abs(txt.amount - Number(b.totalAmount)) > 0.009
-      ? `<br><b>ยอดในสลิป ${formatMoney(txt.amount)} บาท ไม่ตรงกับยอดบิล ${formatMoney(b.totalAmount)} บาท</b> กรุณาตรวจสอบ` : '';
-    if (found.length) status(`<i class="fa-solid fa-wand-magic-sparkles"></i> <span>กรอก${found.join(', ')}จากสลิปให้แล้ว${fromBank} ตรวจดูว่าตรงกับสลิปหรือไม่${warn}</span>`, warn ? 'is-warn' : 'is-ok');
-    else status(`<i class="fa-solid fa-circle-info"></i> <span>อ่านข้อมูลจากรูปนี้ไม่ได้ กรุณากรอกเลขอ้างอิง วันที่ และเวลาเอง (ยังส่งสลิปได้ตามปกติ)${warn}</span>`, 'is-warn');
+    if (token !== readToken || !txt) return;
+    if (fill(dateInput, txt.date)) fill(timeInput, txt.time);
+    if (!qr) fill(refInput, txt.ref);
+    if (txt.amount && fill(amtInput, txt.amount.toFixed(2))) checkAmount();
   });
 
   $('pay-submit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = e.submitter;
     const ref = refInput.value.trim(), file = fileInput.files[0];
-    const date = dateInput.value, time = timeInput.value;
+    const date = dateInput.value, time = timeInput.value, amount = parseAmt();
     if (!ref && !file) { showToast('กรุณาแนบสลิปหรือกรอกเลขอ้างอิง', 'error'); return; }
+    if (!isFinite(amount) || amount <= 0 || amount > 1000000) { showToast('กรุณากรอกจำนวนเงินที่โอนให้ถูกต้อง', 'error'); amtInput.focus(); return; }
     if (!date || !time) { showToast('กรุณากรอกวันที่และเวลาที่โอน', 'error'); (date ? timeInput : dateInput).focus(); return; }
     if (new Date(`${date}T${time}:00+07:00`).getTime() > Date.now() + 10 * 60000) { showToast('วันที่/เวลาโอนอยู่ในอนาคต กรุณาตรวจสอบ', 'error'); dateInput.focus(); return; }
     readToken += 1;                                            // หยุดเติมข้อมูลจากการอ่านที่ยังค้าง
     try {
       let attachmentId = '';
       if (file) attachmentId = (await uploadFile(file, 'bill', b.billId, 'สลิปโอนเงิน', btn)).attachment_id;
-      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: 'โอนเงิน', slip_ref: ref, attachment_id: attachmentId, transfer_at: `${date} ${time}` }, '', { busyButton: btn });
+      await waterApiRequest('payBill', { bill_id: b.billId, payment_method: 'โอนเงิน', slip_ref: ref, attachment_id: attachmentId,
+        transfer_at: `${date} ${time}`, transfer_amount: amount.toFixed(2) }, '', { busyButton: btn });
     } catch (err) {
       if (!err.toasted) showToast(err.message, 'error');
       if (serverError(err)) refreshSoon();
@@ -1116,6 +1118,7 @@ function bindMemberPayForm(b) {
     await loadAppData();
   });
 }
+
 
 /* ---------- 10) Cloudflare Turnstile ----------
    Site key มาจาก Environment Variable TURNSTILE_SITE_KEY (Vercel) → env-config.js
