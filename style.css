@@ -433,3 +433,22 @@ body.role-member .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0px))
 .mb-cash-only b{display:block;font-size:.9rem;color:#78350f}
 .mb-cash-only p{font-size:.78rem;margin-top:.15rem;line-height:1.55}
 .mb-cash-only strong{color:#92400e}
+
+/* ---------- เดสก์ท็อป (≥1024px): จัดวางหน้าผู้ใช้น้ำ ---------- */
+@media (min-width:1024px){
+  .mb-page{max-width:76rem;margin-inline:auto;width:100%}
+  /* หน้าแรก/ชำระเงิน: ใบแจ้งค่าน้ำค้างอยู่กับที่ขณะเลื่อนดูสถานะและกราฟ */
+  /* บิลของฉัน: รายการซ้าย + รายละเอียดบิลที่เลือกด้านขวา */
+  .mb-hist{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,25rem);gap:1.5rem;align-items:start}
+  .mb-hist .mb-list{grid-template-columns:minmax(0,1fr)}
+  .mb-hist-detail{display:grid;gap:.75rem;position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto;padding:0 .15rem .25rem;scrollbar-width:thin}
+  .mb-hist-detail:empty{display:none}
+  .mb-hist-detail-h h2{font-size:.95rem;font-weight:700;color:#0f172a;padding:0 .25rem}
+  .mb-bill.is-selected{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-light)}
+  .mb-bill.is-selected.is-due{box-shadow:inset 4px 0 0 #dc2626,0 0 0 2px var(--primary-light)}
+  .mb-bill.is-selected .mb-bill-main{background:#f8fafc}
+}
+@media (min-width:1024px) and (min-height:820px){.mb-grid>.mb-col:first-child{position:sticky;top:1rem;align-self:start}}
+@media (min-width:1280px){.mb-hist{grid-template-columns:minmax(0,1fr) minmax(0,27rem)}}
+.mb-hist-detail{display:none}
+@media (min-width:1024px){.mb-hist-detail{display:grid}.mb-hist-detail:empty{display:none}}

@@ -242,8 +242,24 @@ function renderMemberBillsView(container, onlyOpen) {
   const count = (k) => (k === 'all' ? mine.length : mine.filter((b) => b.status === k).length);
   container.innerHTML = `<div class="mb-page">${memberHeader('fa-file-invoice', 'บิลของฉัน', stats)}
     <div class="mb-tabs" role="group" aria-label="กรองตามสถานะ">${tabs.map(([k, l]) => `<button type="button" onclick="setMemberListFilter('${k}')" class="mb-tab ${memberListFilter === k ? 'is-active' : ''}" aria-pressed="${memberListFilter === k}">${l}${k !== 'all' && count(k) ? ` <span>${count(k)}</span>` : ''}</button>`).join('')}</div>
-    <div id="mb-list-body"></div></div>`;
+    <div class="mb-hist"><div id="mb-list-body" class="mb-hist-main"></div>
+      <aside id="mb-hist-detail" class="mb-hist-detail" aria-label="รายละเอียดบิลที่เลือก" aria-live="polite"></aside></div></div>`;
   paintMemberList();
+}
+/* เดสก์ท็อป: เลือกบิลแล้วแสดงรายละเอียดข้างรายการ (มือถือ/แท็บเล็ตเปิดเป็นแผ่นล่างเหมือนเดิม) */
+let memberSelectedBill = '';
+const memberWide = () => window.matchMedia('(min-width:1024px)').matches;
+function memberPickBill(billId) {
+  if (!memberWide() || !document.getElementById('mb-hist-detail')) { openMemberBillDetail(billId); return; }
+  memberSelectedBill = billId;
+  document.querySelectorAll('.mb-hist .mb-bill').forEach((el) => { const on = el.dataset.bill === billId; el.classList.toggle('is-selected', on); el.querySelector('.mb-bill-main').setAttribute('aria-pressed', on); });
+  paintMemberDetail();
+}
+function paintMemberDetail() {
+  const box = document.getElementById('mb-hist-detail');
+  if (!box) return;
+  const mine = memberBills(), b = mine.find((x) => x.billId === memberSelectedBill);
+  box.innerHTML = b ? `<div class="mb-hist-detail-h"><h2>บิลรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}</h2></div>${memberBillDetailBody(b, false)}` : '';
 }
 function setMemberListFilter(k) {
   memberListFilter = k;
@@ -254,11 +270,13 @@ function paintMemberList() {
   const body = document.getElementById('mb-list-body');
   if (!body) return;
   const list = memberBills().filter((b) => memberListFilter === 'all' || b.status === memberListFilter);
-  if (!list.length) { body.innerHTML = '<div class="mb-empty"><i class="fa-solid fa-inbox" aria-hidden="true"></i><p>ไม่มีบิลในหมวดนี้</p></div>'; return; }
+  if (!list.length) { body.innerHTML = '<div class="mb-empty"><i class="fa-solid fa-inbox" aria-hidden="true"></i><p>ไม่มีบิลในหมวดนี้</p></div>'; memberSelectedBill = ''; paintMemberDetail(); return; }
   const years = [];
   list.forEach((b) => { const y = cycleParts(b.billingMonth).year; let g = years.find((x) => x.y === y); if (!g) years.push(g = { y, items: [] }); g.items.push(b); });
   body.innerHTML = years.map((g) => `<section class="mb-year"><h2>${escapeHtml(g.y)}<span>${g.items.length} บิล · ${formatMoney(sumBy(g.items, (b) => b.totalAmount))} บาท</span></h2>
     <div class="mb-list">${g.items.map((b) => memberBillCard(b, false)).join('')}</div></section>`).join('');
+  if (!list.some((b) => b.billId === memberSelectedBill)) memberSelectedBill = list[0].billId;
+  if (memberWide()) memberPickBill(memberSelectedBill);
 }
 
 /* การ์ดบิลในรายการ: เดือน · สถานะ · มิเตอร์ · ยอด */
@@ -266,8 +284,8 @@ function memberBillCard(b, withPay) {
   const st = memberStatus(b.status), c = cycleParts(b.billingMonth);
   const line = b.status === 'ชำระแล้ว' ? `ชำระแล้ว${b.paidDate ? ' ' + formatStamp(b.paidDate).replace(/ \d{2}:\d{2} น\.$/, '') : ''} · ${b.paymentMethod || 'โอนเงิน'}`
     : b.status === 'รอตรวจสอบ' ? 'แจ้งโอนแล้ว รอเหรัญญิกตรวจ' : 'ยังไม่ชำระ';
-  return `<article class="mb-bill ${st.cls}">
-    <button type="button" onclick="openMemberBillDetail('${escapeHtml(b.billId)}')" class="mb-bill-main" aria-label="ดูรายละเอียดบิลรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}">
+  return `<article class="mb-bill ${st.cls}" data-bill="${escapeHtml(b.billId)}">
+    <button type="button" onclick="memberPickBill('${escapeHtml(b.billId)}')" class="mb-bill-main" aria-label="ดูรายละเอียดบิลรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}">
       <span class="mb-bill-mo"><b>${escapeHtml(c.mon)}</b><small>${escapeHtml(c.yy)}</small></span>
       <span class="min-w-0"><b class="mb-bill-st">${line}</b><small>มิเตอร์ ${escapeHtml(b.prevMeter)} → ${escapeHtml(b.currMeter)} · ${escapeHtml(b.units)} หน่วย</small></span>
       <span class="mb-bill-amt"><b>${formatMoney(b.totalAmount)}</b><span class="mb-pill ${st.cls}">${st.pill}</span></span>
@@ -276,15 +294,20 @@ function memberBillCard(b, withPay) {
   </article>`;
 }
 
-/* ---------- รายละเอียดบิล (แผ่นล่างบนมือถือ / ป๊อปอัปบนเดสก์ท็อป) ---------- */
+/* ---------- รายละเอียดบิล (แผ่นล่างบนมือถือ / แผงข้างรายการบนเดสก์ท็อป) ---------- */
+function memberBillDetailBody(b, inModal) {
+  const mine = memberBills();
+  const fix = (h) => (inModal ? h.replace(/openMemberPayModal\(/g, 'closeModal();openMemberPayModal(').replace(/openReceiptModal\(/g, 'closeModal();openReceiptModal(') : h);
+  return `${memberBillSlip(b, mine[mine.indexOf(b) + 1])}
+    ${inModal && b.status !== 'รอชำระเงิน' ? '' : fix(memberBillActions(b))}
+    ${fix(memberTimeline(b))}`;
+}
 function openMemberBillDetail(billId) {
-  const mine = memberBills(), b = mine.find((x) => x.billId === billId);
+  const b = memberBills().find((x) => x.billId === billId);
   if (!b) return;
   openModal(`<div class="p-4 sm:p-6 space-y-3 bg-slate-100">
     <div class="flex justify-between items-center"><h3 class="font-bold text-base">บิลรอบ ${escapeHtml(cycleLabel(normMonth(b.billingMonth)))}</h3>
       <button type="button" onclick="closeModal()" class="text-slate-500 p-1" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
-    ${memberBillSlip(b, mine[mine.indexOf(b) + 1])}
-    ${b.status === 'รอชำระเงิน' ? memberBillActions(b).replace(/openMemberPayModal\(/g, 'closeModal();openMemberPayModal(').replace(/openReceiptModal\(/g, 'closeModal();openReceiptModal(') : ''}
-    ${memberTimeline(b).replace(/openReceiptModal\(/g, 'closeModal();openReceiptModal(')}
+    ${memberBillDetailBody(b, true)}
   </div>`, 'max-w-md');
 }

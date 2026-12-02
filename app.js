@@ -89,6 +89,19 @@ function renderSidebarMenu() {
   const role = currentUser.role;
   let html = '';
 
+  // ผู้ใช้น้ำ: เมนูแบนสามรายการ ตรงกับแถบล่างบนมือถือ (ไม่มีเมนูย่อยให้กางเปิด)
+  if (role === 'member' && typeof BOTTOM_TABS !== 'undefined') {
+    nav.innerHTML = BOTTOM_TABS.member.map(([id, label, icon]) => {
+      const on = activeRoute === id, badge = typeof tabBadge === 'function' ? tabBadge(id) : 0;
+      return `<button type="button" onclick="navigateTo('${id}')" ${on ? 'aria-current="page"' : ''}
+        class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-medium transition ${on ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}">
+        <i class="fa-solid ${icon} w-4 text-center" aria-hidden="true"></i><span class="truncate flex-1 text-left">${label}</span>
+        ${badge ? `<span class="min-w-[1.35rem] h-[1.35rem] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center" aria-label="ค้าง ${badge} บิล">${badge}</span>` : ''}
+      </button>`;
+    }).join('');
+    return;
+  }
+
   MENU_STRUCTURE.forEach((item) => {
     if (!itemAllowed(item, role)) return;
 
@@ -363,6 +376,7 @@ function applyDataToShell() {
   const serverTheme = appState.village.themeColor;
   if (serverTheme && serverTheme !== (localStorage.getItem(STORAGE_KEY_THEME) || '').toLowerCase()) applyThemeColor(serverTheme, true);
   if (typeof renderBottomNav === 'function') renderBottomNav();
+  if (currentUser && currentUser.role === 'member') renderSidebarMenu();     // อัปเดตตัวเลขบิลค้างบนเมนูด้านข้าง
   const stamp = document.getElementById('last-updated');
   if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 }
