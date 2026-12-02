@@ -49,10 +49,17 @@ function switchHtml(id, on, label, desc, disabled = false) {
    ทุก 8 วินาทีสำหรับเจ้าหน้าที่ และ 30 วินาทีสำหรับผู้ใช้น้ำ — เมื่อมีใครบันทึกข้อมูล ทุกเครื่องจะโหลดข้อมูลใหม่ทันที
    สวิตช์เปิด/ปิดระบบ (เช่น ปิดรับโอน) มีผลทันทีที่ตรวจพบ */
 let syncTimer = null, syncInflight = false, lastSyncAt = 0;
-function syncIntervalMs() { return currentUser && currentUser.role === 'member' ? 30000 : 8000; }
+/* หน้าที่หลายเครื่องทำงานพร้อมกัน (จดมิเตอร์/ออกบิล, เก็บเงิน) ตรวจถี่ขึ้นเป็นทุก 3 วินาที
+   คำขอนี้อ่านจากแคชของ Apps Script อย่างเดียว (ไม่แตะชีต) จึงเบามาก; ซ่อนแท็บอยู่จะหยุดตรวจ */
+const LIVE_ROUTES = ['billing-create', 'collect'];
+function syncIntervalMs() {
+  if (!currentUser) return 8000;
+  if (currentUser.role === 'member') return 30000;
+  return LIVE_ROUTES.includes(activeRoute) ? 3000 : 8000;
+}
 function startRealtimeSync() {
   if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(() => { if (Date.now() - lastSyncAt >= syncIntervalMs()) syncNow(); }, 2000);
+  syncTimer = setInterval(() => { if (Date.now() - lastSyncAt >= syncIntervalMs()) syncNow(); }, 1000);
 }
 function stopRealtimeSync() { if (syncTimer) clearInterval(syncTimer); syncTimer = null; }
 async function syncNow() {
@@ -87,6 +94,19 @@ function onSettingsChanged(before, after) {
   if (activeRoute === 'billing-create' && document.getElementById('create-bill-form')) paintBillingGate();
   renderSidebarMenu();
   if (typeof renderBottomNav === 'function') renderBottomNav();
+}
+/* แจ้งเมื่อบ้านถูกออกบิลจากอีกเครื่อง (เช่น จดมิเตอร์สองคนพร้อมกัน) — โดยเฉพาะบ้านที่เครื่องนี้เลือก/พิมพ์ค้างอยู่ */
+function noteBillsFromOtherDevices(before, after) {
+  if (!before || !after) return;
+  const key = currentCycleKey();
+  const had = new Set((before.bills || []).filter((b) => b.billingMonth === key).map((b) => String(b.houseNo).trim()));
+  const added = (after.bills || []).filter((b) => b.billingMonth === key && !had.has(String(b.houseNo).trim()));
+  if (!added.length) return;
+  const selId = document.getElementById('bill-member-select')?.value;
+  const sel = selId ? (after.members || []).find((m) => m.id === selId) : null;
+  const hit = sel && added.find((b) => String(b.houseNo).trim() === String(sel.houseNo).trim());
+  if (hit) showToast(`บ้าน ${hit.houseNo} ถูกออกบิลจากอีกเครื่องแล้ว (โดย ${hit.issuedBy || hit.createdBy || '-'}) — เลือกบ้านถัดไปได้เลย`, 'info');
+  else showToast(`อีกเครื่องออกบิลเพิ่ม ${added.length} หลัง: ${added.slice(0, 3).map((b) => b.houseNo).join(', ')}${added.length > 3 ? ' …' : ''}`, 'info');
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 window.addEventListener('online', () => syncNow());

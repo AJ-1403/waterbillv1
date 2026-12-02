@@ -9,6 +9,7 @@ const WATER_READ_ACTIONS = ['getAllData', 'getSyncState', 'login', 'logout', 're
 let waterPending = 0;
 let waterBarTimer = null;
 let waterWritesPending = 0;        // จำนวนคำสั่งเขียนข้อมูลที่ยังค้างอยู่
+let waterLastWriteVersion = 0;    // เลขเวอร์ชันข้อมูลจากคำสั่งเขียนล่าสุดของเครื่องนี้ (ข้อมูลที่โหลดต้องใหม่อย่างน้อยเท่านี้)
 let waterLastWriteAt = 0;          // เวลาที่มีการเขียนข้อมูลล่าสุด (เริ่ม/จบ) ใช้ทิ้งผล refresh ที่อาจเก่ากว่าข้อมูลที่เพิ่งบันทึก
 let waterLastClick = { el: null, at: 0 };
 let waterDataInflight = null;
@@ -115,6 +116,7 @@ function waterApiRequest(action, data = {}, token = '', opts = {}) {
   }).then(async (response) => {
     if (!response.ok) throw new Error('API ตอบกลับ HTTP ' + response.status);
     const result = await response.json();
+    if (isWrite && result && result.data_version) waterLastWriteVersion = Math.max(waterLastWriteVersion, waterVersionNum(result.data_version));
     if (!result || result.status !== 'success') {
       const err = new Error(result?.message || 'ไม่สามารถดำเนินการได้');
       if (result && result.code) err.code = result.code;
@@ -135,6 +137,13 @@ function waterApiRequest(action, data = {}, token = '', opts = {}) {
 }
 
 function waterWriteActivitySince(t) { return waterWritesPending > 0 || waterLastWriteAt >= t; }
+/* เลขเวอร์ชันรูปแบบ "<ms>-<สุ่ม>" → ใช้เลขหน้าเทียบลำดับ */
+function waterVersionNum(v) { return parseInt(String(v || '').split('-')[0], 10) || 0; }
+/* ข้อมูลชุดนี้รวมทุกรายการที่เครื่องนี้บันทึกไปแล้วหรือยัง (ใช้ตัดสินว่าจะรับผลโหลดเบื้องหลังได้ไหม) */
+function waterSnapshotIncludesOwnWrites(version) {
+  if (waterWritesPending > 0) return false;
+  return waterVersionNum(version) >= waterLastWriteVersion;
+}
 
 /* ล็อกอิน: ขอข้อมูลทั้งหมดมาพร้อมกันในคำขอเดียว (with_data) → เร็วขึ้นหนึ่ง round-trip
    ถ้า Apps Script เป็นเวอร์ชันเก่าที่ไม่ส่ง data กลับมา หน้าเว็บจะโหลดข้อมูลแยกเองตามปกติ */

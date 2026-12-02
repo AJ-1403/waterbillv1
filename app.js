@@ -386,8 +386,14 @@ function loadAppData({ manual = false } = {}) {
   dataLoadPromise = waterLoadData({ silent: background, toast: false })
     .then((raw) => {
       if (!currentUser) return;                                   // ออกจากระบบระหว่างโหลด
-      if (background && waterWriteActivitySince(startedAt)) return; // มีการบันทึกระหว่างโหลด ผลนี้อาจเก่ากว่า → ทิ้ง
       const fresh = waterMapData(raw);
+      // มีการบันทึกระหว่างโหลด: รับผลได้ถ้าข้อมูลชุดนี้รวมรายการที่เพิ่งบันทึกแล้ว (เทียบเลขเวอร์ชันจากเซิร์ฟเวอร์)
+      // ถ้ายังไม่รวม → ทิ้งแล้วโหลดใหม่ในอีกครู่ (เดิมทิ้งเฉย ๆ ทำให้ตอนสองเครื่องจดมิเตอร์พร้อมกันไม่เห็นของกันและกัน)
+      if (background && waterWriteActivitySince(startedAt) && !waterSnapshotIncludesOwnWrites(fresh.dataVersion)) {
+        scheduleDataRetry();
+        return;
+      }
+      const prevState = appState;
       const changed = !appState || JSON.stringify(fresh) !== JSON.stringify(appState);
       appState = fresh;
       dataStatus = 'ready';
@@ -399,6 +405,7 @@ function loadAppData({ manual = false } = {}) {
         if (background) window.scrollTo(0, y);
       } else if (changed && background && activeRoute === 'billing-create' && document.getElementById('create-bill-form')) {
         // หน้าจดมิเตอร์: อัปเดตรายการ "รอจด/ออกแล้ว" จากเครื่องอื่นโดยไม่ล้างตัวเลขที่กำลังกรอก
+        if (typeof noteBillsFromOtherDevices === 'function') noteBillsFromOtherDevices(prevState, fresh);
         paintBillingCycle(false);
       }
       if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
@@ -415,6 +422,12 @@ function loadAppData({ manual = false } = {}) {
     })
     .finally(() => { dataLoadPromise = null; setRefreshing(false); });
   return dataLoadPromise;
+}
+
+let dataRetryTimer = null;
+function scheduleDataRetry() {
+  if (dataRetryTimer) return;
+  dataRetryTimer = setTimeout(() => { dataRetryTimer = null; if (currentUser && appState) loadAppData(); }, 1500);
 }
 
 function refreshDataNow() {

@@ -38,7 +38,8 @@ function withWriteLock(callback) {
   if (!lock.tryLock(15000)) return { status: 'error', message: 'มีรายการอื่นกำลังบันทึก กรุณาลองใหม่' };
   try {
     const result = callback();
-    if (result && result.status === 'success') { SpreadsheetApp.flush(); bumpDataVersion(); }
+    // ส่งเลขเวอร์ชันใหม่กลับไปด้วย → หน้าเว็บรู้ว่าข้อมูลชุดไหน "รวมรายการที่เพิ่งบันทึกแล้ว"
+    if (result && result.status === 'success') { SpreadsheetApp.flush(); result.data_version = bumpDataVersion(); }
     return result;
   } finally { lock.releaseLock(); }
 }
@@ -54,8 +55,11 @@ function getDataVersion() {
   }
   return v;
 }
+/* เลขเวอร์ชันเพิ่มขึ้นเสมอ (เรียกภายใน withWriteLock เท่านั้น จึงไม่ชนกัน)
+   รูปแบบ "<เลข ms>-<สุ่ม>" เทียบลำดับได้ด้วยเลขหน้า; ใช้ max(เวลาปัจจุบัน, เดิม+1) กันนาฬิกาเซิร์ฟเวอร์ถอยหลัง */
 function bumpDataVersion() {
-  const v = String(new Date().getTime()) + '-' + Math.floor(Math.random() * 1e6);
+  const prev = parseInt(String(getDataVersion()).split('-')[0], 10) || 0;
+  const v = String(Math.max(new Date().getTime(), prev + 1)) + '-' + Math.floor(Math.random() * 1e6);
   CacheService.getScriptCache().put('water_data_version', v, SESSION_TTL_SECONDS);
   PropertiesService.getScriptProperties().setProperty('DATA_VERSION', v);
   return v;

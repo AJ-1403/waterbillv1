@@ -2,6 +2,9 @@
  * Data.gs — ข้อมูลที่ส่งให้หน้าเว็บ (กรองตาม role ที่เซิร์ฟเวอร์) และการตั้งค่าธีมของทั้งระบบ
  */
 function getAllData(user, includeSlips) {
+  // อ่านเลขเวอร์ชัน "ก่อน" อ่านชีต: ข้อมูลที่ส่งไปจึงใหม่เท่ากับหรือใหม่กว่าเวอร์ชันนี้เสมอ
+  // (ถ้าอ่านทีหลัง อาจได้เวอร์ชันใหม่แต่ข้อมูลเก่า → อีกเครื่องคิดว่าเป็นปัจจุบันแล้วทั้งที่ขาดบิลใหม่)
+  const dataVersion = getDataVersion();
   const role = canonicalRole(user.role);
   let users = sheetToJSON('Users').map(sanitizeUser), bills = sheetToJSON('Bills');
   if (role === 'staff' || role === 'collector') users = users.filter(u => u.role === 'resident' || String(u.user_id) === String(user.user_id));
@@ -21,7 +24,7 @@ function getAllData(user, includeSlips) {
   return { status: 'success', users, bills,
     bank: getConfigRow('Bank'), village: getConfigRow('Village'),
     rates: getRateForCycle(currentCycleKey(), schedule), rate_schedule: schedule.length ? schedule : [legacyRate()],
-    settings: publicSettings(), data_version: getDataVersion(), server_cycle: currentCycleKey(),
+    settings: publicSettings(), data_version: dataVersion, server_cycle: currentCycleKey(),
     remittances,
     other_transactions: canViewFinance ? optionalSheetToJSON('OtherTransactions') : [],
     reconciliations: canViewFinance ? optionalSheetToJSON('Reconciliations') : [],
