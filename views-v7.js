@@ -80,7 +80,7 @@ function statusBadge(status) {
 const BOTTOM_TABS = {
   admin: [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-history', 'บิล', 'fa-file-invoice'], ['fin-overview', 'การเงิน', 'fa-sack-dollar']],
   treasurer: [['fin-overview', 'สรุป', 'fa-chart-line'], ['fin-payers', 'ตรวจสลิป', 'fa-receipt'], ['fin-collectors', 'เงินสด', 'fa-money-bill-transfer'], ['billing-unpaid', 'บิลค้าง', 'fa-file-circle-exclamation']],
-  collector: [['collect', 'เก็บเงิน', 'fa-hand-holding-dollar']],
+  collector: [['collect', 'เก็บเงิน', 'fa-hand-holding-dollar'], ['collect-cash', 'เงินในมือ', 'fa-wallet']],
   staff: [['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-unpaid', 'บิลค้าง', 'fa-file-circle-exclamation'], ['billing-history', 'บิล', 'fa-file-invoice'], ['master-members', 'ทะเบียน', 'fa-users']],
   member: [['dashboard', 'หน้าหลัก', 'fa-house'], ['billing-unpaid', 'ชำระเงิน', 'fa-credit-card'], ['billing-history', 'บิลของฉัน', 'fa-file-invoice']]
 };
@@ -103,7 +103,7 @@ function renderBottomNav() {
       <span class="bn-label">${label}</span>
     </button>`;
   nav.innerHTML = tabs.map((t) => item(t[0], t[1], t[2], activeRoute === t[0], `navigateTo('${t[0]}')`, tabBadge(t[0]))).join('')
-    + (currentUser.role === 'member' ? '' : item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0));   // ผู้ใช้น้ำ: ออกจากระบบอยู่ที่หัวหน้า
+    + (['member', 'collector'].includes(currentUser.role) ? '' : item('more', 'เพิ่มเติม', 'fa-ellipsis', !inTabs, 'openMoreSheet()', 0));   // ผู้ใช้น้ำ: ออกจากระบบอยู่ที่หัวหน้า
   nav.hidden = false;
 }
 

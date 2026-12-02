@@ -51,7 +51,7 @@ function switchHtml(id, on, label, desc, disabled = false) {
 let syncTimer = null, syncInflight = false, lastSyncAt = 0;
 /* หน้าที่หลายเครื่องทำงานพร้อมกัน (จดมิเตอร์/ออกบิล, เก็บเงิน) ตรวจถี่ขึ้นเป็นทุก 3 วินาที
    คำขอนี้อ่านจากแคชของ Apps Script อย่างเดียว (ไม่แตะชีต) จึงเบามาก; ซ่อนแท็บอยู่จะหยุดตรวจ */
-const LIVE_ROUTES = ['billing-create', 'collect'];
+const LIVE_ROUTES = ['billing-create', 'collect', 'collect-cash'];
 function syncIntervalMs() {
   if (!currentUser) return 8000;
   if (currentUser.role === 'member') return 5000;   // getSyncState อ่านจากแคช เบามาก และหยุดเมื่อซ่อนแท็บ
@@ -209,65 +209,7 @@ async function deleteSystemUser(id) {
   await loadAppData();
 }
 
-/* ---------- 3) หน้าผู้เก็บเงิน ---------- */
-let collectState = { q: '', cycle: 'all' };
-function myCashSummary() {
-  const name = currentUser.fullName;
-  const mine = appState.bills.filter((b) => b.status === 'ชำระแล้ว' && b.paymentMethod === 'เงินสด' && b.collectedBy === name);
-  const collected = sumBy(mine, (b) => b.totalAmount);
-  const remitted = sumBy((appState.remittances || []).filter((r) => r.collectorName === name && r.status === 'รับยอดแล้ว'), (r) => r.amount);
-  const today = new Date().toLocaleDateString('th-TH');
-  const todayStr = (() => { const d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); })();
-  const todays = mine.filter((b) => String(b.paidDate).startsWith(todayStr) || String(b.paidDate).startsWith(today));
-  return { mine, collected, remitted, holding: Math.max(0, +(collected - remitted).toFixed(2)), todays };
-}
-function renderCollectView(container) {
-  if (!canCollectCash()) {
-    container.innerHTML = sectionCard('<p class="text-sm text-slate-600"><i class="fa-solid fa-lock mr-1"></i>บัญชีนี้ยังไม่มีสิทธิ์รับเงิน (แอดมินเปิดสิทธิ์ผู้ออกบิลรับเงินได้ที่ ตั้งค่า → เปิด/ปิดระบบ)</p>');
-    return;
-  }
-  const s = myCashSummary();
-  const open = appState.bills.filter((b) => b.status !== 'ชำระแล้ว');
-  const cycles = [...new Set(open.map((b) => normMonth(b.billingMonth)))].sort((a, b) => cycleNumOf(b) - cycleNumOf(a));
-  container.innerHTML = `
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      ${kpiCard({ label: 'เก็บเงินสดวันนี้', value: formatMoney(sumBy(s.todays, (b) => b.totalAmount)) + ' ฿', sub: s.todays.length + ' บิล', icon: 'fa-calendar-day', tone: 'emerald' })}
-      ${kpiCard({ label: 'เงินสดที่ถืออยู่ (ยังไม่นำส่ง)', value: formatMoney(s.holding) + ' ฿', sub: 'นำส่งเหรัญญิกแล้ว ' + formatMoney(s.remitted) + ' ฿', icon: 'fa-wallet', tone: s.holding > 0 ? 'amber' : 'slate' })}
-      ${kpiCard({ label: 'บิลรอเก็บเงิน', value: open.filter((b) => b.status === 'รอชำระเงิน').length + ' บิล', sub: formatMoney(sumBy(open.filter((b) => b.status === 'รอชำระเงิน'), (b) => b.totalAmount)) + ' ฿', icon: 'fa-clock', tone: 'blue' })}
-      ${kpiCard({ label: 'เก็บได้ทั้งหมด (ของฉัน)', value: formatMoney(s.collected) + ' ฿', sub: s.mine.length + ' บิล', icon: 'fa-sack-dollar', tone: 'theme' })}
-    </div>
-    ${sectionCard(`
-      <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between mb-3">
-        <h2 class="font-bold text-base text-slate-800"><i class="fa-solid fa-hand-holding-dollar text-theme-primary mr-1"></i>รับชำระเงินสด</h2>
-        <div class="flex gap-2">
-          <input id="collect-q" type="search" value="${esc(collectState.q)}" oninput="collectState.q=this.value.trim().toLowerCase();paintCollectList()" placeholder="ค้นหาบ้านเลขที่ / ชื่อ" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-full sm:w-64" aria-label="ค้นหาบ้าน">
-          <select id="collect-cycle" onchange="collectState.cycle=this.value;paintCollectList()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm" aria-label="รอบบิล"><option value="all">ทุกรอบ</option>${cycles.map((c) => `<option value="${c}" ${collectState.cycle === c ? 'selected' : ''}>${esc(cycleLabel(c))}</option>`).join('')}</select>
-        </div>
-      </div>
-      <p class="text-[11px] text-slate-500 mb-3">กดชื่อบ้านเพื่อรับเงินสด ระบบออกใบเสร็จทันที เงินสดที่รับจะอยู่ในชื่อคุณจนกว่าเหรัญญิกบันทึกรับยอดนำส่ง</p>
-      <div id="collect-list" class="grid gap-2 sm:grid-cols-2"></div>`)}
-    ${sectionCard(`<h3 class="font-bold text-sm text-slate-800 mb-2">รายการที่ฉันรับเงินล่าสุด</h3>
-      ${s.mine.length ? `<ul class="divide-y divide-slate-100">${sortBillsDesc(s.mine).slice(0, 15).map((b) => `<li class="py-2 flex items-center justify-between gap-3 text-sm">
-        <span class="min-w-0"><b class="text-theme-primary">${esc(b.houseNo)}</b> ${esc(b.memberName)}<span class="block text-[11px] text-slate-400">รอบ ${esc(cycleLabel(normMonth(b.billingMonth)))} · ${esc(b.paidDate)}</span></span>
-        <span class="shrink-0 flex items-center gap-2"><b>${formatMoney(b.totalAmount)} ฿</b><button type="button" onclick="openReceiptModal('${esc(b.billId)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs">ใบเสร็จ</button></span></li>`).join('')}</ul>`
-        : '<p class="text-sm text-slate-400">ยังไม่มีรายการ</p>'}`)}`;
-  paintCollectList();
-}
-function paintCollectList() {
-  const el = document.getElementById('collect-list'); if (!el) return;
-  let list = appState.bills.filter((b) => b.status !== 'ชำระแล้ว');
-  if (collectState.cycle !== 'all') list = list.filter((b) => normMonth(b.billingMonth) === collectState.cycle);
-  if (collectState.q) list = list.filter((b) => [b.houseNo, b.memberName, b.billId].some((v) => String(v).toLowerCase().includes(collectState.q)));
-  list = [...list].sort((a, b) => String(a.houseNo).localeCompare(String(b.houseNo), 'th', { numeric: true }) || cycleNumOf(a.billingMonth) - cycleNumOf(b.billingMonth));
-  el.innerHTML = list.length ? list.slice(0, 200).map((b) => {
-    const pending = b.status === 'รอตรวจสอบ';
-    const blocked = pending && !['admin', 'treasurer'].includes(currentUser.role);
-    return `<button type="button" ${blocked ? 'disabled' : `onclick="openCashReceiveModal('${esc(b.billId)}')"`} class="unbilled-row text-left ${blocked ? 'opacity-60' : ''}">
-      <span class="font-bold text-theme-primary text-base">${esc(b.houseNo)}</span>
-      <span class="min-w-0"><span class="block text-sm text-slate-700 truncate">${esc(b.memberName)}</span><span class="block text-[11px] text-slate-400">รอบ ${esc(cycleLabel(normMonth(b.billingMonth)))}${pending ? ' · แจ้งโอนแล้ว รอตรวจสลิป' : ''}</span></span>
-      <b class="text-slate-800 shrink-0">${formatMoney(b.totalAmount)} ฿</b></button>`;
-  }).join('') : '<p class="text-sm text-emerald-600 sm:col-span-2 py-3"><i class="fa-solid fa-circle-check mr-1"></i>ไม่มีบิลค้างชำระตามเงื่อนไขนี้</p>';
-}
+/* ---------- 3) หน้าผู้เก็บเงิน: ย้ายไป views-collector.js ---------- */
 
 /* ---------- 4) เปิด/ปิดระบบ ---------- */
 function renderSystemSettingsView(container) {
