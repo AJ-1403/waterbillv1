@@ -20,7 +20,8 @@ function escapeHtml(value) {
 
 const MENU_STRUCTURE = [
   { id: 'dashboard', label: 'ภาพรวม', memberLabel: 'หน้าหลักของฉัน', icon: 'fa-solid fa-chart-pie', type: 'single', roles: ['admin', 'treasurer', 'staff', 'member'] },
-  { id: 'collect', label: 'เก็บเงินค่าน้ำ', icon: 'fa-solid fa-hand-holding-dollar', type: 'single', roles: ['admin', 'treasurer', 'collector', 'staff'], needsCollect: true },
+  { id: 'collect', label: 'พนักงานเก็บค่าน้ำ', icon: 'fa-solid fa-hand-holding-dollar', type: 'single', roles: ['admin', 'treasurer', 'collector', 'staff'], needsCollect: true },
+  { id: 'collect-cash', label: 'เงินในมือ / นำส่ง', icon: 'fa-solid fa-wallet', type: 'single', roles: ['collector', 'staff'], needsCollect: true },
   {
     id: 'billing', label: 'บิลค่าน้ำ', icon: 'fa-solid fa-file-invoice-dollar', type: 'group', roles: ['admin', 'treasurer', 'staff', 'member'],
     children: [
@@ -90,8 +91,8 @@ function renderSidebarMenu() {
   let html = '';
 
   // ผู้ใช้น้ำ: เมนูแบนสามรายการ ตรงกับแถบล่างบนมือถือ (ไม่มีเมนูย่อยให้กางเปิด)
-  if (role === 'member' && typeof BOTTOM_TABS !== 'undefined') {
-    nav.innerHTML = BOTTOM_TABS.member.map(([id, label, icon]) => {
+  if ((role === 'member' || role === 'collector') && typeof BOTTOM_TABS !== 'undefined') {
+    nav.innerHTML = BOTTOM_TABS[role].map(([id, label, icon]) => {
       const on = activeRoute === id, badge = typeof tabBadge === 'function' ? tabBadge(id) : 0;
       return `<button type="button" onclick="navigateTo('${id}')" ${on ? 'aria-current="page"' : ''}
         class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-medium transition ${on ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}">
@@ -350,6 +351,7 @@ function enterApplication() {
   document.getElementById('user-avatar-badge').innerText = currentUser.fullName.charAt(0);
   document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
   document.body.classList.toggle('role-member', currentUser.role === 'member');   // ผู้ใช้น้ำ: ไม่มีแถบหัว หัวอยู่ในแต่ละหน้า
+  document.body.classList.toggle('role-collector', currentUser.role === 'collector');   // ผู้เก็บเงิน: เช่นเดียวกัน
 
   startSessionTimer();
   if (typeof startRealtimeSync === 'function') startRealtimeSync();
@@ -376,7 +378,7 @@ function applyDataToShell() {
   const serverTheme = appState.village.themeColor;
   if (serverTheme && serverTheme !== (localStorage.getItem(STORAGE_KEY_THEME) || '').toLowerCase()) applyThemeColor(serverTheme, true);
   if (typeof renderBottomNav === 'function') renderBottomNav();
-  if (currentUser && currentUser.role === 'member') renderSidebarMenu();     // อัปเดตตัวเลขบิลค้างบนเมนูด้านข้าง
+  if (currentUser && ['member', 'collector'].includes(currentUser.role)) renderSidebarMenu();     // อัปเดตตัวเลขบิลค้างบนเมนูด้านข้าง
   const stamp = document.getElementById('last-updated');
   if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 }
@@ -392,7 +394,7 @@ function canAutoRerender() {
   return true;
 }
 
-function loadAppData({ manual = false } = {}) {
+function loadAppData({ manual = false, quietOk = false } = {}) {   // quietOk: ไม่แสดง toast เมื่อสำเร็จ (ดึงลงเพื่อรีเฟรชแสดงผลเอง)
   if (dataLoadPromise) return dataLoadPromise;
   const background = !!appState;
   const startedAt = Date.now();
@@ -424,7 +426,8 @@ function loadAppData({ manual = false } = {}) {
         if (typeof noteBillsFromOtherDevices === 'function') noteBillsFromOtherDevices(prevState, fresh);
         paintBillingCycle(false);
       }
-      if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+      if (manual && !quietOk) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+      return true;
     })
     .catch((error) => {
       if (!currentUser) return;
@@ -435,6 +438,7 @@ function loadAppData({ manual = false } = {}) {
         dataError = error.message || 'ไม่สามารถโหลดข้อมูลได้';
         renderWorkspaceView(activeRoute);
       }
+      return false;
     })
     .finally(() => { dataLoadPromise = null; setRefreshing(false); });
   return dataLoadPromise;
@@ -447,8 +451,8 @@ function scheduleDataRetry() {
 }
 
 function refreshDataNow() {
-  if (!currentUser || !appState) { loadAppData(); return; }
-  loadAppData({ manual: true });
+  if (!currentUser || !appState) return loadAppData();
+  return loadAppData({ manual: true });
 }
 
 function refreshIfStale(maxAgeMs) {
@@ -494,7 +498,7 @@ function lockSessionNow(reason = false) {
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
   if (typeof stopRealtimeSync === 'function') stopRealtimeSync();
   currentUser = null;
-  document.body.classList.remove('role-member');
+  document.body.classList.remove('role-member', 'role-collector');
   appState = null;
   dataStatus = 'idle';
   lastDataAt = 0;
@@ -586,6 +590,7 @@ function renderWorkspaceView(routeId) {
   switch (routeId) {
     case 'dashboard': renderDashboardView(container); break;
     case 'collect': renderCollectView(container); break;
+    case 'collect-cash': renderCollectCashView(container); break;
     case 'billing-create': renderBillingCreateView(container); break;
     case 'billing-history': renderBillingListView(container, false); break;
     case 'billing-unpaid': renderBillingListView(container, true); break;
