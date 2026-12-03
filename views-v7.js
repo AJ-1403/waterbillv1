@@ -79,14 +79,22 @@ function statusBadge(status) {
 /* ---------- แถบเมนูล่าง (มือถือ) ---------- */
 const BOTTOM_TABS = {
   admin: [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-history', 'บิล', 'fa-file-invoice'], ['fin-overview', 'การเงิน', 'fa-sack-dollar']],
-  treasurer: [['fin-overview', 'สรุป', 'fa-chart-line'], ['fin-payers', 'ตรวจสลิป', 'fa-receipt'], ['fin-collectors', 'เงินสด', 'fa-money-bill-transfer'], ['billing-unpaid', 'บิลค้าง', 'fa-file-circle-exclamation']],
+  treasurer: [['fin-overview', 'ภาพรวม', 'fa-chart-pie'], ['fin-payers', 'ตรวจสลิป', 'fa-receipt'], ['fin-collectors', 'รับเงินสด', 'fa-hand-holding-dollar'], ['fin-ledger', 'สมุดเงิน', 'fa-book']],
   collector: [['collect', 'เก็บเงิน', 'fa-hand-holding-dollar'], ['collect-cash', 'เงินในมือ', 'fa-wallet']],
   staff: [['billing-create', 'จดมิเตอร์', 'fa-gauge-high'], ['billing-unpaid', 'บิลค้าง', 'fa-file-circle-exclamation'], ['billing-history', 'บิล', 'fa-file-invoice'], ['master-members', 'ทะเบียน', 'fa-users']],
   member: [['dashboard', 'หน้าหลัก', 'fa-house'], ['billing-unpaid', 'ชำระเงิน', 'fa-credit-card'], ['billing-history', 'บิลของฉัน', 'fa-file-invoice']]
 };
+/* เมนูด้านข้างของเหรัญญิก (เดสก์ท็อป) — แบ่งกลุ่มตามงาน */
+const TR_SIDEBAR = [
+  ['grp', 'งานเหรัญญิก'], ['fin-overview', 'ภาพรวม', 'fa-chart-pie'], ['fin-payers', 'ตรวจสลิปโอน', 'fa-receipt'], ['fin-collectors', 'รับเงินสดนำส่ง', 'fa-hand-holding-dollar'],
+  ['fin-ledger', 'สมุดเงินสด', 'fa-book'], ['fin-debtors', 'ลูกหนี้ค้างชำระ', 'fa-user-clock'],
+  ['grp', 'ปิดบัญชี'], ['fin-reconcile', 'กระทบยอด', 'fa-scale-balanced'], ['fin-report', 'รายงานรอบบิล', 'fa-file-lines'], ['fin-audit', 'ประวัติการแก้ไข', 'fa-clock-rotate-left'],
+  ['grp', 'อื่น ๆ'], ['billing-history', 'บิลทั้งหมด', 'fa-file-invoice'], ['collect', 'รับเงินสดหน้าบ้าน', 'fa-house-circle-check'], ['master-members', 'ทะเบียนผู้ใช้น้ำ', 'fa-users'], ['fin-docs', 'เอกสารการเงิน', 'fa-paperclip']
+];
 function tabBadge(routeId) {
   if (!appState || !currentUser) return 0;
   const role = currentUser.role;
+  if (routeId === 'fin-collectors' && role === 'treasurer' && typeof trCollectorStats === 'function') return trCollectorStats().filter((c) => c.holding > 0.009).length;
   if (routeId === 'fin-payers' || (routeId === 'fin-overview' && role === 'admin')) return appState.bills.filter((b) => b.status === 'รอตรวจสอบ').length;
   if (routeId === 'billing-unpaid' && role === 'member') return getVisibleBills().filter((b) => b.status === 'รอชำระเงิน').length;
   if ((routeId === 'billing-unpaid' && role === 'staff') || (routeId === 'collect' && role === 'collector')) return appState.bills.filter((b) => b.status === 'รอชำระเงิน').length;

@@ -33,12 +33,15 @@ const MENU_STRUCTURE = [
   {
     id: 'finance', label: 'การเงิน', icon: 'fa-solid fa-sack-dollar', type: 'group', roles: ['admin', 'treasurer'],
     children: [
-      { id: 'fin-overview', label: 'สรุปการเงิน', icon: 'fa-solid fa-chart-line', roles: ['admin', 'treasurer'] },
-      { id: 'fin-payers', label: 'ตรวจสลิปโอนเงิน', icon: 'fa-solid fa-receipt', roles: ['admin', 'treasurer'] },
-      { id: 'fin-collectors', label: 'เงินสดที่เก็บ / นำส่ง', icon: 'fa-solid fa-money-bill-transfer', roles: ['admin', 'treasurer'] },
-      { id: 'fin-reconcile', label: 'ปิดยอด / กระทบยอด', icon: 'fa-solid fa-scale-balanced', roles: ['admin', 'treasurer'] },
-      { id: 'fin-ledger', label: 'รายรับ-รายจ่ายอื่น', icon: 'fa-solid fa-book', roles: ['admin', 'treasurer'] },
-      { id: 'fin-docs', label: 'สลิป / เอกสารการเงิน', icon: 'fa-solid fa-paperclip', roles: ['admin', 'treasurer'] }
+      { id: 'fin-overview', label: 'ภาพรวม / งานวันนี้', icon: 'fa-solid fa-chart-pie', roles: ['admin', 'treasurer'] },
+      { id: 'fin-payers', label: 'ตรวจสลิปโอน', icon: 'fa-solid fa-receipt', roles: ['admin', 'treasurer'] },
+      { id: 'fin-collectors', label: 'รับเงินสดนำส่ง', icon: 'fa-solid fa-hand-holding-dollar', roles: ['admin', 'treasurer'] },
+      { id: 'fin-ledger', label: 'สมุดเงินสด', icon: 'fa-solid fa-book', roles: ['admin', 'treasurer'] },
+      { id: 'fin-debtors', label: 'ลูกหนี้ค้างชำระ', icon: 'fa-solid fa-user-clock', roles: ['admin', 'treasurer'] },
+      { id: 'fin-reconcile', label: 'กระทบยอด', icon: 'fa-solid fa-scale-balanced', roles: ['admin', 'treasurer'] },
+      { id: 'fin-report', label: 'รายงานรอบบิล', icon: 'fa-solid fa-file-lines', roles: ['admin', 'treasurer'] },
+      { id: 'fin-audit', label: 'ประวัติการแก้ไข', icon: 'fa-solid fa-clock-rotate-left', roles: ['admin', 'treasurer'] },
+      { id: 'fin-docs', label: 'เอกสารการเงิน', icon: 'fa-solid fa-paperclip', roles: ['admin', 'treasurer'] }
     ]
   },
   {
@@ -100,6 +103,24 @@ function renderSidebarMenu() {
         ${badge ? `<span class="min-w-[1.35rem] h-[1.35rem] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center" aria-label="ค้าง ${badge} บิล">${badge}</span>` : ''}
       </button>`;
     }).join('');
+    return;
+  }
+
+  // เหรัญญิก: เมนูแบนแบ่งกลุ่มตามงาน (ตามแบบ A) ตัวเลขบนเมนู = งานที่ค้าง
+  if (role === 'treasurer' && typeof TR_SIDEBAR !== 'undefined') {
+    const keepScrollTr = nav.scrollTop;
+    nav.innerHTML = TR_SIDEBAR.map((row) => {
+      if (row[0] === 'grp') return `<p class="tr-nav-grp">${row[1]}</p>`;
+      const [id, label, icon] = row;
+      if (!routeAllowed(id, role)) return '';
+      const on = activeRoute === id, badge = typeof tabBadge === 'function' ? tabBadge(id) : 0;
+      return `<button type="button" onclick="navigateTo('${id}')" ${on ? 'aria-current="page"' : ''}
+        class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition ${on ? 'bg-theme-primary text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}">
+        <i class="fa-solid ${icon} w-4 text-center" aria-hidden="true"></i><span class="truncate flex-1 text-left">${label}</span>
+        ${badge ? `<span class="min-w-[1.35rem] h-[1.35rem] px-1.5 rounded-full ${id === 'fin-collectors' ? 'bg-amber-400 text-slate-900' : 'bg-red-600 text-white'} text-[11px] font-bold flex items-center justify-center">${badge}</span>` : ''}
+      </button>`;
+    }).join('');
+    nav.scrollTop = keepScrollTr;
     return;
   }
 
@@ -352,6 +373,7 @@ function enterApplication() {
   document.getElementById('header-account-btn').innerText = currentUser.fullName.charAt(0);
   document.body.classList.toggle('role-member', currentUser.role === 'member');   // ผู้ใช้น้ำ: ไม่มีแถบหัว หัวอยู่ในแต่ละหน้า
   document.body.classList.toggle('role-collector', currentUser.role === 'collector');   // ผู้เก็บเงิน: เช่นเดียวกัน
+  document.body.classList.toggle('role-treasurer', currentUser.role === 'treasurer');   // เหรัญญิก: หัวอยู่ในแต่ละหน้า (ปุ่มออกจากระบบอยู่ที่หัว)
 
   startSessionTimer();
   if (typeof startRealtimeSync === 'function') startRealtimeSync();
@@ -378,7 +400,7 @@ function applyDataToShell() {
   const serverTheme = appState.village.themeColor;
   if (serverTheme && serverTheme !== (localStorage.getItem(STORAGE_KEY_THEME) || '').toLowerCase()) applyThemeColor(serverTheme, true);
   if (typeof renderBottomNav === 'function') renderBottomNav();
-  if (currentUser && ['member', 'collector'].includes(currentUser.role)) renderSidebarMenu();     // อัปเดตตัวเลขบิลค้างบนเมนูด้านข้าง
+  if (currentUser && ['member', 'collector', 'treasurer'].includes(currentUser.role)) renderSidebarMenu();     // อัปเดตตัวเลขบิลค้างบนเมนูด้านข้าง
   const stamp = document.getElementById('last-updated');
   if (stamp) stamp.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 }
@@ -498,7 +520,7 @@ function lockSessionNow(reason = false) {
   if (sessionTimerInterval) clearInterval(sessionTimerInterval);
   if (typeof stopRealtimeSync === 'function') stopRealtimeSync();
   currentUser = null;
-  document.body.classList.remove('role-member', 'role-collector');
+  document.body.classList.remove('role-member', 'role-collector', 'role-treasurer');
   appState = null;
   dataStatus = 'idle';
   lastDataAt = 0;
@@ -599,6 +621,9 @@ function renderWorkspaceView(routeId) {
     case 'fin-collectors': destroyTrCharts(); renderTrCollectors(container); break;
     case 'fin-reconcile': destroyTrCharts(); renderTrReconcile(container); break;
     case 'fin-ledger': destroyTrCharts(); renderTrLedger(container); break;
+    case 'fin-debtors': renderTrDebtors(container); break;
+    case 'fin-report': renderTrReport(container); break;
+    case 'fin-audit': renderTrAudit(container); break;
     case 'fin-docs': renderFinanceDocsView(container); break;
     case 'master-members': renderMembersMasterView(container); break;
     case 'master-rates': renderRatesMasterView(container); break;

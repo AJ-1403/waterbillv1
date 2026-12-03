@@ -211,6 +211,7 @@ function updateBillPayment(user, id, method, slipRef, attachmentId, transferAt, 
     }
     const next = Object.assign({}, old, { status: BILL_STATUS.PENDING, slip_ref: ref, slip_url: slipUrl, paid_date: nowText(), transfer_at: when.value, transfer_amount: amount.value,
       payment_method: PAY_METHOD.TRANSFER, collected_by: 'โอนเข้าบัญชีหมู่บ้าน', verified_by: '' });
+    if (old.reject_reason !== undefined) next.reject_reason = '';
     writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
     appendAuditRow(user, 'แจ้งโอนเงินชำระค่าน้ำ', 'บิล ' + id + ' บ้าน ' + old.house_no + ' ยอด ' + old.total_amount + ' อ้างอิง ' + (ref || '-') + (when.value ? ' โอนเมื่อ ' + when.value : '') + (amount.value !== '' ? ' จำนวน ' + amount.value : '') + (attachmentId ? ' (แนบสลิป)' : ''));
     return { status: 'success', bill: next };
@@ -221,7 +222,7 @@ function updateBillPayment(user, id, method, slipRef, attachmentId, transferAt, 
    - ผู้เก็บเงิน (และผู้ออกบิล ถ้า Admin เปิดสิทธิ์): รับได้เฉพาะเงินสด จากบิลที่ "รอชำระเงิน"
    - เหรัญญิก/Admin: รับเงินสด, อนุมัติสลิป (ต้องอยู่สถานะ "รอตรวจสอบ"), ปฏิเสธสลิป (กลับเป็น "รอชำระเงิน")
    - กดซ้ำบิลที่ชำระแล้วไม่ทำซ้ำ (idempotent) */
-function approveBillStatus(user, id, status, method) {
+function approveBillStatus(user, id, status, method, reason) {
   const valid = [BILL_STATUS.UNPAID, BILL_STATUS.PAID];
   if (valid.indexOf(status) < 0) return { status: 'error', message: 'สถานะบิลไม่ถูกต้อง' };
   if (status === BILL_STATUS.PAID && [PAY_METHOD.CASH, PAY_METHOD.TRANSFER].indexOf(method) < 0) return { status: 'error', message: 'ช่องทางชำระไม่ถูกต้อง' };
@@ -230,7 +231,12 @@ function approveBillStatus(user, id, status, method) {
   if (role === 'staff' && !publicSettings().biller_can_collect) return { status: 'error', message: 'ผู้ออกบิลไม่มีสิทธิ์รับเงิน (ผู้ดูแลระบบปิดสิทธิ์นี้ไว้)' };
   if (cashOnly && (status !== BILL_STATUS.PAID || method !== PAY_METHOD.CASH)) return { status: 'error', message: 'บัญชีนี้รับชำระได้เฉพาะเงินสด การตรวจสลิปโอนเป็นหน้าที่ของเหรัญญิก' };
 
+  // ปฏิเสธสลิปต้องมีเหตุผล (ลูกบ้านเห็นเหตุผลนี้ และบันทึกใน Audit Log)
+  const rejectReason = status === BILL_STATUS.UNPAID ? cleanText(reason, 200) : '';
+  if (status === BILL_STATUS.UNPAID && rejectReason.length < 3) return { status: 'error', message: 'กรุณาระบุเหตุผลที่ปฏิเสธสลิป (ลูกบ้านจะเห็นเหตุผลนี้)' };
+
   return withWriteLock(() => {
+    if (status === BILL_STATUS.UNPAID) ensureColumns(SS.getSheetByName('Bills'), ['reject_reason']);   // ชีตเดิมที่ยังไม่มีคอลัมน์นี้
     const bills = readTable('Bills');
     const r = findRowIndex(bills, 'bill_id', id);
     if (r < 1) return { status: 'error', message: 'ไม่พบบิล' };
@@ -251,11 +257,12 @@ function approveBillStatus(user, id, status, method) {
       logAction = 'อนุมัติสลิปโอนเงิน';
     } else {
       if (current !== BILL_STATUS.PENDING) return { status: 'error', code: 'STATE_CHANGED', message: 'ปฏิเสธได้เฉพาะบิลที่รอตรวจสอบ กรุณารีเฟรช' };
-      next = Object.assign({}, old, { status: BILL_STATUS.UNPAID, verified_by: '', paid_date: '', payment_method: '', collected_by: '', transfer_at: '', transfer_amount: '' });
+      next = Object.assign({}, old, { status: BILL_STATUS.UNPAID, verified_by: '', paid_date: '', payment_method: '', collected_by: '', transfer_at: '', transfer_amount: '', reject_reason: rejectReason });
       logAction = 'ปฏิเสธสลิปโอนเงิน';
     }
+    if (status === BILL_STATUS.PAID && old.reject_reason !== undefined) next.reject_reason = '';
     writeBillRow(bills.sheet, bills.headers, r, next, bills.values[r]);
-    appendAuditRow(user, logAction, 'บิล ' + id + ' บ้าน ' + old.house_no + ' รอบ ' + old.billing_month + ' ยอด ' + old.total_amount + ' บาท');
+    appendAuditRow(user, logAction, 'บิล ' + id + ' บ้าน ' + old.house_no + ' รอบ ' + old.billing_month + ' ยอด ' + old.total_amount + ' บาท' + (rejectReason ? ' | เหตุผล: ' + rejectReason : ''));
     return { status: 'success', bill: next };
   });
 }
