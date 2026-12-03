@@ -588,3 +588,15 @@ body.role-collector .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0p
 .cl-tl-rc{width:2.2rem;height:2.2rem;border-radius:.6rem;border:1px solid #e2e8f0;background:#fff;color:#475569}
 .cl-sheet>*,.cl-change>*,.cl-actions>*{min-width:0}
 .cl-rcv input{width:100%}
+
+/* ดึงลงเพื่อรีเฟรช (pull-refresh.js) — ปิดการรีเฟรชของเบราว์เซอร์เองบนจอสัมผัส */
+html.has-ptr,html.has-ptr body{overscroll-behavior-y:contain}
+#ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;z-index:60;transform:translate(-50%,-56px);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease}
+#ptr.is-dragging{transition:none}
+.ptr-ball{width:2.6rem;height:2.6rem;border-radius:50%;background:#fff;color:var(--primary);display:grid;place-items:center;box-shadow:0 4px 14px rgba(15,23,42,.18);border:1px solid #e2e8f0}
+.ptr-ball i{transition:transform .2s}
+#ptr.is-ready .ptr-ball{background:var(--primary);color:#fff;border-color:var(--primary)}
+#ptr.is-loading .ptr-ball i{animation:ptr-spin .8s linear infinite}
+@keyframes ptr-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#ptr{transition:none}#ptr.is-loading .ptr-ball i{animation:none}}
+@media print{#ptr{display:none}}

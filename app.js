@@ -449,8 +449,8 @@ function scheduleDataRetry() {
 }
 
 function refreshDataNow() {
-  if (!currentUser || !appState) { loadAppData(); return; }
-  loadAppData({ manual: true });
+  if (!currentUser || !appState) return loadAppData();
+  return loadAppData({ manual: true });
 }
 
 function refreshIfStale(maxAgeMs) {
