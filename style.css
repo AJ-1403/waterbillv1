@@ -589,14 +589,38 @@ body.role-collector .app-main{padding-top:calc(1rem + env(safe-area-inset-top,0p
 .cl-sheet>*,.cl-change>*,.cl-actions>*{min-width:0}
 .cl-rcv input{width:100%}
 
-/* ดึงลงเพื่อรีเฟรช (pull-refresh.js) — ปิดการรีเฟรชของเบราว์เซอร์เองบนจอสัมผัส */
+/* ดึงลงเพื่อรีเฟรช (pull-refresh.js) — ธีมหยดน้ำ; ปิดการรีเฟรชของเบราว์เซอร์เองบนจอสัมผัส */
 html.has-ptr,html.has-ptr body{overscroll-behavior-y:contain}
-#ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;z-index:60;transform:translate(-50%,-56px);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease}
+#workspace-content.ptr-anim{transition:transform .45s cubic-bezier(.2,.9,.25,1.15)}
+#ptr{--fill:0;position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;z-index:60;display:flex;flex-direction:column;align-items:center;gap:.35rem;transform:translate(-50%,-88px);opacity:0;pointer-events:none;transition:transform .45s cubic-bezier(.2,.9,.25,1.15),opacity .3s ease}
 #ptr.is-dragging{transition:none}
-.ptr-ball{width:2.6rem;height:2.6rem;border-radius:50%;background:#fff;color:var(--primary);display:grid;place-items:center;box-shadow:0 4px 14px rgba(15,23,42,.18);border:1px solid #e2e8f0}
-.ptr-ball i{transition:transform .2s}
-#ptr.is-ready .ptr-ball{background:var(--primary);color:#fff;border-color:var(--primary)}
-#ptr.is-loading .ptr-ball i{animation:ptr-spin .8s linear infinite}
-@keyframes ptr-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){#ptr{transition:none}#ptr.is-loading .ptr-ball i{animation:none}}
+.ptr-drop{position:relative;width:3.1rem;height:3.1rem;border-radius:50%;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px -4px rgba(15,23,42,.28),0 0 0 1px rgba(148,163,184,.25);display:grid;place-items:center;transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .3s}
+.ptr-drop svg{width:2.3rem;height:2.3rem;overflow:visible}
+.ptr-shape{fill:#fff;stroke:var(--primary);stroke-width:2.2;stroke-linejoin:round;transition:stroke .3s}
+.ptr-water{transform:translateY(calc((1 - var(--fill)) * 40px + 6px));transition:transform .18s ease-out}
+#ptr.is-dragging .ptr-water{transition:transform .06s linear}
+.ptr-wave{fill:var(--primary);animation:ptr-wave 1.6s linear infinite}
+.ptr-wave-back{fill:var(--primary);opacity:.35;animation-duration:2.4s;animation-direction:reverse}
+.ptr-shine{fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;opacity:.75}
+.ptr-check{fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .35s ease .1s}
+.ptr-label{font-size:.72rem;font-weight:600;color:#334155;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:999px;padding:.2rem .7rem;box-shadow:0 2px 8px rgba(15,23,42,.12);white-space:nowrap}
+.ptr-ripple{position:absolute;inset:0;border-radius:50%;border:2px solid var(--primary);opacity:0}
+#ptr.is-ready .ptr-drop{transform:scale(1.1)}
+#ptr.is-ready .ptr-label{color:var(--primary)}
+#ptr.is-loading .ptr-drop{animation:ptr-bob 1.1s ease-in-out infinite}
+#ptr.is-loading .ptr-ripple{animation:ptr-ripple 1.4s ease-out infinite}
+#ptr.is-loading .ptr-ripple-2{animation-delay:.7s}
+#ptr.is-done .ptr-drop{background:#059669;transform:scale(1.12)}
+#ptr.is-done .ptr-shape{fill:#059669;stroke:#fff}
+#ptr.is-done .ptr-wave{fill:#10b981}
+#ptr.is-done .ptr-shine{opacity:0}
+#ptr.is-done .ptr-check{stroke-dashoffset:0}
+#ptr.is-done .ptr-label{color:#047857}
+#ptr.is-failed .ptr-shape{stroke:#dc2626}
+#ptr.is-failed .ptr-wave{fill:#dc2626}
+#ptr.is-failed .ptr-label{color:#b91c1c}
+@keyframes ptr-wave{to{transform:translateX(24px)}}
+@keyframes ptr-bob{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(3px) scale(.96,1.04)}}
+@keyframes ptr-ripple{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){#ptr,#workspace-content.ptr-anim,.ptr-water{transition:none}.ptr-wave,#ptr.is-loading .ptr-drop,#ptr.is-loading .ptr-ripple{animation:none}}
 @media print{#ptr{display:none}}

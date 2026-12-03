@@ -394,7 +394,7 @@ function canAutoRerender() {
   return true;
 }
 
-function loadAppData({ manual = false } = {}) {
+function loadAppData({ manual = false, quietOk = false } = {}) {   // quietOk: ไม่แสดง toast เมื่อสำเร็จ (ดึงลงเพื่อรีเฟรชแสดงผลเอง)
   if (dataLoadPromise) return dataLoadPromise;
   const background = !!appState;
   const startedAt = Date.now();
@@ -426,7 +426,8 @@ function loadAppData({ manual = false } = {}) {
         if (typeof noteBillsFromOtherDevices === 'function') noteBillsFromOtherDevices(prevState, fresh);
         paintBillingCycle(false);
       }
-      if (manual) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+      if (manual && !quietOk) showToast(changed ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'ข้อมูลเป็นปัจจุบันแล้ว', 'success');
+      return true;
     })
     .catch((error) => {
       if (!currentUser) return;
@@ -437,6 +438,7 @@ function loadAppData({ manual = false } = {}) {
         dataError = error.message || 'ไม่สามารถโหลดข้อมูลได้';
         renderWorkspaceView(activeRoute);
       }
+      return false;
     })
     .finally(() => { dataLoadPromise = null; setRefreshing(false); });
   return dataLoadPromise;
