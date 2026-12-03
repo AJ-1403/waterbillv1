@@ -613,7 +613,8 @@ function openFinanceEditModal(type, id) {
   const field = (fid, label, value, attrs = '') => `<div><label class="block text-xs font-semibold mb-1" for="${fid}">${label}</label><input id="${fid}" value="${esc(value)}" ${attrs} class="w-full border rounded-xl p-2.5"></div>`;
   let fields = field('fe-date', 'วันที่', rec.date, 'maxlength="40"');
   if (type === 'remittance') fields += `<div><label class="block text-xs font-semibold mb-1" for="fe-col">เจ้าหน้าที่ผู้นำส่ง</label><select id="fe-col" class="w-full border rounded-xl p-2.5">${staffCollectorOptions(rec.collectorName)}</select></div>` + field('fe-amount', 'จำนวนเงิน (บาท)', rec.amount, 'type="number" step="0.01" min="0.01"') + field('fe-note', 'หมายเหตุ', rec.note, 'maxlength="300"');
-  if (type === 'transaction') fields += `<div><label class="block text-xs font-semibold mb-1" for="fe-type">ประเภท</label><select id="fe-type" class="w-full border rounded-xl p-2.5"><option ${rec.type === 'รายจ่าย' ? 'selected' : ''}>รายจ่าย</option><option ${rec.type === 'รายรับ' ? 'selected' : ''}>รายรับ</option></select></div>` + field('fe-cat', 'รายการ', rec.category, 'maxlength="150"') + field('fe-amount', 'จำนวนเงิน (บาท)', rec.amount, 'type="number" step="0.01" min="0.01"') + field('fe-note', 'หมายเหตุ', rec.note, 'maxlength="300"');
+  if (type === 'transaction') fields += `<div><label class="block text-xs font-semibold mb-1" for="fe-type">ประเภท</label><select id="fe-type" class="w-full border rounded-xl p-2.5">${['รายจ่าย', 'รายรับ', 'ฝากธนาคาร', 'ถอนเงินสด'].map((t) => `<option ${rec.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`
+    + `<div><label class="block text-xs font-semibold mb-1" for="fe-channel">ช่องทาง (เฉพาะรายรับ/รายจ่าย)</label><select id="fe-channel" class="w-full border rounded-xl p-2.5">${['ธนาคาร', 'เงินสด'].map((c) => `<option ${(rec.channel || 'ธนาคาร') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` + field('fe-cat', 'รายการ', rec.category, 'maxlength="150"') + field('fe-amount', 'จำนวนเงิน (บาท)', rec.amount, 'type="number" step="0.01" min="0.01"') + field('fe-note', 'หมายเหตุ', rec.note, 'maxlength="300"');
   if (type === 'reconciliation') fields += `<p class="text-[11px] text-slate-500">ยอดระบบตอนบันทึก: <b>${formatMoney(rec.systemBalance)}</b> บาท (คงค่าเดิม)</p>` + field('fe-cash', 'เงินสดนับได้ (บาท)', rec.countedCash, 'type="number" step="0.01" min="0"') + field('fe-bank', 'ยอดธนาคาร (บาท)', rec.bankBalance, 'type="number" step="0.01" min="0"') + field('fe-note', 'หมายเหตุ', rec.note, 'maxlength="300"');
   openModal(`<div class="p-5 sm:p-6 space-y-4"><div class="flex justify-between items-center border-b pb-3"><h3 class="font-bold">แก้ไข${FIN_TYPES[type].label} <span class="font-mono text-xs text-slate-400">${esc(rec.id)}</span></h3><button type="button" onclick="closeModal()" class="text-slate-400" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
     <form id="fin-edit-form" class="space-y-3 text-sm" novalidate>${fields}
@@ -626,7 +627,7 @@ function openFinanceEditModal(type, id) {
     const data = { date: v('fe-date'), note: v('fe-note'), reason: v('fe-reason') };
     if ((data.reason || '').length < 3) { showToast('กรุณาระบุเหตุผลในการแก้ไข', 'error'); return; }
     if (type === 'remittance') Object.assign(data, { collector_name: v('fe-col'), amount: v('fe-amount') });
-    if (type === 'transaction') Object.assign(data, { type: v('fe-type'), category: v('fe-cat'), amount: v('fe-amount') });
+    if (type === 'transaction') Object.assign(data, { type: v('fe-type'), channel: v('fe-channel'), category: v('fe-cat'), amount: v('fe-amount') });
     if (type === 'reconciliation') Object.assign(data, { counted_cash: v('fe-cash'), bank_balance: v('fe-bank') });
     await waterApiRequest('updateFinanceRecord', { record_type: type, id, data });
     closeModal(); showToast('แก้ไขข้อมูลแล้ว (บันทึกใน Audit Log)', 'success');
@@ -1129,6 +1130,6 @@ function noteMemberBillChanges(prev, next) {
     const was = before.get(b.billId), cycle = cycleLabel(normMonth(b.billingMonth));
     if (was === undefined) showToast(`มีบิลค่าน้ำรอบ ${cycle} แล้ว ยอด ${formatMoney(b.totalAmount)} บาท`, 'info');
     else if (was === 'รอตรวจสอบ' && b.status === 'ชำระแล้ว') showToast(`เหรัญญิกยืนยันการชำระบิลรอบ ${cycle} แล้ว ขอบคุณครับ`, 'success');
-    else if (was === 'รอตรวจสอบ' && b.status === 'รอชำระเงิน') showToast(`สลิปบิลรอบ ${cycle} ไม่ผ่านการตรวจสอบ กรุณาแจ้งโอนใหม่หรือติดต่อเหรัญญิก`, 'error');
+    else if (was === 'รอตรวจสอบ' && b.status === 'รอชำระเงิน') showToast(`สลิปบิลรอบ ${cycle} ไม่ผ่านการตรวจสอบ${b.rejectReason ? ' (' + b.rejectReason + ')' : ''} กรุณาแจ้งโอนใหม่หรือติดต่อเหรัญญิก`, 'error');
   });
 }

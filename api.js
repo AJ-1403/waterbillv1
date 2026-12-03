@@ -251,7 +251,7 @@ function waterMapData(data) {
     vat: num(b.vat), totalAmount: num(b.total_amount),
     status: String(b.status || 'รอชำระเงิน'), slipUrl: b.slip_url || '',
     paidDate: b.paid_date || '', transferAt: String(b.transfer_at || ''), transferAmount: b.transfer_amount === '' || b.transfer_amount == null ? null : num(b.transfer_amount), paymentMethod: b.payment_method || '', slipRef: b.slip_ref || (/^(ATT:|data:|HAS_SLIP)/.test(String(b.slip_url || '')) ? '' : (b.slip_url || '')),
-    collectedBy: b.collected_by || '', verifiedBy: b.verified_by || '',
+    collectedBy: b.collected_by || '', verifiedBy: b.verified_by || '', rejectReason: String(b.reject_reason || ''),
     issuedBy: b.created_by || '', createdBy: b.created_by || '', createdAt: String(b.created_at || '')
   }));
   const rateSchedule = (data.rate_schedule || []).map(waterMapRate);
@@ -269,9 +269,9 @@ function waterMapData(data) {
     dataVersion: String(data.data_version || ''),
     serverCycle: String(data.server_cycle || ''),
     security: { timeoutMinutes: 15 },
-    remittances: (data.remittances || []).map(r => ({ id:r.remittance_id || '', date:r.date || '', collectorName:r.collector_name || '', amount:num(r.amount), note:r.note || '', status:r.status || '', receivedBy:r.received_by || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
-    otherTransactions: (data.other_transactions || []).map(r => ({ id:r.transaction_id || '', date:r.date || '', type:r.type || '', category:r.category || '', amount:num(r.amount), note:r.note || '', recordedBy:r.recorded_by || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
-    reconciliations: (data.reconciliations || []).map(r => ({ id:r.reconciliation_id || '', date:r.date || '', systemBalance:num(r.system_balance), countedCash:num(r.counted_cash), bankBalance:num(r.bank_balance), diff:num(r.diff), note:r.note || '', auditor:r.auditor || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    remittances: (data.remittances || []).map(r => ({ id:r.remittance_id || '', date:r.date || '', collectorName:r.collector_name || '', amount:num(r.amount), note:r.note || '', status:r.status || '', receivedBy:r.received_by || '', expectedAmount:r.expected_amount === '' || r.expected_amount == null ? null : num(r.expected_amount), attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    otherTransactions: (data.other_transactions || []).map(r => ({ id:r.transaction_id || '', date:r.date || '', type:r.type || '', category:r.category || '', amount:num(r.amount), note:r.note || '', channel:String(r.channel || ''), recordedBy:r.recorded_by || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
+    reconciliations: (data.reconciliations || []).map(r => ({ id:r.reconciliation_id || '', date:r.date || '', systemBalance:num(r.system_balance), countedCash:num(r.counted_cash), bankBalance:num(r.bank_balance), diff:num(r.diff), systemCash:r.system_cash === '' || r.system_cash == null ? null : num(r.system_cash), systemBank:r.system_bank === '' || r.system_bank == null ? null : num(r.system_bank), note:r.note || '', auditor:r.auditor || '', attachmentId:String(r.attachment_id || ''), updatedBy:r.updated_by || '', updatedAt:r.updated_at || '' })),
     auditLogs: (data.audit_logs || []).map(r => ({ id:r.log_id || '', timestamp:r.timestamp || '', actor:r.actor || '', action:r.action || '', detail:r.detail || '', status:r.status || '' })),
     attachments: (data.attachments || []).map(a => ({ id:String(a.attachment_id || ''), fileName:a.file_name || '', mime:a.mime || '', size:num(a.size), refType:a.ref_type || '', refId:String(a.ref_id || ''), note:a.note || '', uploadedBy:a.uploaded_by || '', uploadedAt:a.uploaded_at || '' }))
   };
