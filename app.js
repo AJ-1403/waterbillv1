@@ -20,7 +20,7 @@ function escapeHtml(value) {
 
 const MENU_STRUCTURE = [
   { id: 'dashboard', label: 'ภาพรวม', memberLabel: 'หน้าหลักของฉัน', icon: 'fa-solid fa-chart-pie', type: 'single', roles: ['admin', 'treasurer', 'staff', 'member'] },
-  { id: 'collect', label: 'เก็บเงินค่าน้ำ', icon: 'fa-solid fa-hand-holding-dollar', type: 'single', roles: ['admin', 'treasurer', 'collector', 'staff'], needsCollect: true },
+  { id: 'collect', label: 'พนักงานเก็บค่าน้ำ', icon: 'fa-solid fa-hand-holding-dollar', type: 'single', roles: ['admin', 'treasurer', 'collector', 'staff'], needsCollect: true },
   { id: 'collect-cash', label: 'เงินในมือ / นำส่ง', icon: 'fa-solid fa-wallet', type: 'single', roles: ['collector', 'staff'], needsCollect: true },
   {
     id: 'billing', label: 'บิลค่าน้ำ', icon: 'fa-solid fa-file-invoice-dollar', type: 'group', roles: ['admin', 'treasurer', 'staff', 'member'],

@@ -98,7 +98,7 @@ function renderCollectView(container) {
   const pPaid = pct(prog.paid), pPend = pct(prog.pending);
   const housesDue = houses.filter((h) => h.state === 'due').length;
   container.innerHTML = `<div class="cl-page">
-    ${collectorHeader('เก็บเงินค่าน้ำ', escapeHtml(currentUser.fullName))}
+    ${collectorHeader('พนักงานเก็บค่าน้ำ', escapeHtml(currentUser.fullName))}
     <div class="cl-layout">
       <div class="cl-side">
         <section class="cl-wallet" aria-label="เงินสดในมือ">
