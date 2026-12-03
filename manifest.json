@@ -1,6 +1,6 @@
 {
-  "name": "ระบบบริหารจัดการประปาหมู่บ้าน (V6)",
-  "short_name": "ประปาหมู่บ้าน V6",
+  "name": "ระบบบริหารจัดการประปาหมู่บ้าน",
+  "short_name": "ประปาหมู่บ้าน",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f1f5f9",
@@ -9,12 +9,26 @@
     {
       "src": "assets/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "assets/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

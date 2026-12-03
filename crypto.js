@@ -1,9 +1,9 @@
 /* =========================================================================
    CRYPTO.JS — Web Crypto API (AES-GCM 256-bit + SHA-256) & Shared Vault State
 ========================================================================= */
-const STORAGE_KEY_ENCRYPTED = 'village_water_secure_vault_v6';
-const STORAGE_KEY_SESSION = 'village_water_active_session_v6';
-const STORAGE_KEY_THEME = 'village_water_theme_v6';
+const STORAGE_KEY_ENCRYPTED = 'village_water_secure_vault_v5';
+const STORAGE_KEY_SESSION = 'village_water_active_session_v5';
+const STORAGE_KEY_THEME = 'village_water_theme_v5';
 const SYSTEM_SALT = 'VILLAGE_WATER_SECURE_SALT_2026_TH';
 
 let sessionCryptoKey = null;
@@ -119,209 +119,23 @@ async function loadEncryptedSession() {
 
 function getRoleLabel(role) {
   const map = {
-    admin: 'ผู้ดูแลระบบ (Admin)',
-    treasurer: 'เหรัญญิก (Treasurer)',
-    staff: 'พนักงานออกบิล (Staff)',
-    member: 'สมาชิกผู้ใช้น้ำ (Member)'
+    admin: 'แอดมิน (ผู้ดูแลระบบ)',
+    treasurer: 'เหรัญญิก',
+    collector: 'ผู้เก็บเงิน',
+    staff: 'ผู้ออกบิล',
+    member: 'ผู้ใช้น้ำ'
   };
   return map[role] || role;
 }
 
-async function recordAuditLog(action, detail, status = 'สำเร็จ') {
-  if (!appState) return;
-  const now = new Date();
-  const timestamp = now.toLocaleDateString('th-TH') + ' ' + now.toLocaleTimeString('th-TH');
-  appState.auditLogs.unshift({
-    id: 'LOG-' + Date.now(),
-    timestamp,
-    actor: currentUser ? `${currentUser.fullName} (${getRoleLabel(currentUser.role)})` : 'ระบบ / ผู้เยี่ยมชม',
-    action,
-    detail,
-    status
+function recordAuditLog(action, detail, status = 'สำเร็จ') {
+  // อัปเดตหน้าจอทันที แล้วส่งขึ้น Google Sheets เบื้องหลัง (ไม่บล็อกผู้ใช้ ไม่มี overlay)
+  if (appState && appState.auditLogs) appState.auditLogs.unshift({
+    id: 'local-log-' + Date.now(), timestamp: new Date().toLocaleString('th-TH'),
+    actor: currentUser ? currentUser.fullName : 'ระบบ', action, detail, status
   });
-  if (appState.auditLogs.length > 150) appState.auditLogs.pop();
-  await saveEncryptedState();
-}
-
-async function initializeSystemData() {
-  const existing = await loadEncryptedState();
-  if (existing) {
-    appState = existing;
-    return;
-  }
-
-  const defaultPassHash = await sha256Hash('1234');
-  appState = {
-    village: {
-      name: 'การประปาหมู่บ้านสุขสันต์ หมู่ที่ 6',
-      address: '99 หมู่ 5 ต.บ้านใหม่ อ.เมือง จ.ปทุมธานี 12000',
-      phone: '02-999-5544',
-      billFooter: 'กรุณาชำระค่าน้ำภายในวันที่ 15 ของทุกเดือน หากเกินกำหนดจะดำเนินการงดจ่ายน้ำชั่วคราว'
-    },
-    rates: {
-      pricePerUnit: 8.0,
-      serviceFee: 15.0,
-      meterFee: 10.0,
-      vatPercent: 7.0
-    },
-    bank: {
-      bankName: 'ธนาคารกรุงไทย (Krungthai)',
-      accountName: 'กองทุนประปาหมู่บ้านสุขสันต์ หมู่ 5',
-      accountNo: '123-4-56789-0'
-    },
-    security: {
-      timeoutMinutes: 15,
-      encryptionMode: 'AES-GCM-256 + SHA-256'
-    },
-    users: [
-      { id: 'U001', username: 'admin', passwordHash: defaultPassHash, fullName: 'นายสมชาย ใจดี', role: 'admin', position: 'ประธานคณะกรรมการ / ผู้ดูแลระบบ', active: true },
-      { id: 'U002', username: 'treasurer', passwordHash: defaultPassHash, fullName: 'นางสาวกานดา รักษาทรัพย์', role: 'treasurer', position: 'เหรัญญิกหมู่บ้าน', active: true },
-      { id: 'U003', username: 'staff', passwordHash: defaultPassHash, fullName: 'นายมานะ ขยันจด', role: 'staff', position: 'พนักงานจดมิเตอร์และออกบิล', active: true },
-      { id: 'U004', username: 'staff2', passwordHash: defaultPassHash, fullName: 'นายสมปอง บริการไว', role: 'staff', position: 'เจ้าหน้าที่เก็บเงินภาคสนาม', active: true }
-    ],
-    members: [
-      { id: 'M001', houseNo: '99/1', username: '99/1', passwordHash: defaultPassHash, fullName: 'นายประสิทธิ์ มั่งมี', phone: '081-234-5678', lastMeter: 1245, status: 'ปกติ' },
-      { id: 'M002', houseNo: '99/2', username: '99/2', passwordHash: defaultPassHash, fullName: 'นางสมหญิง จริงใจ', phone: '089-876-5432', lastMeter: 980, status: 'ปกติ' },
-      { id: 'M003', houseNo: '99/3', username: '99/3', passwordHash: defaultPassHash, fullName: 'นายวิชัย ก้าวหน้า', phone: '086-111-2233', lastMeter: 1510, status: 'ปกติ' },
-      { id: 'M004', houseNo: '99/4', username: '99/4', passwordHash: defaultPassHash, fullName: 'นางสาวนภา สดใส', phone: '082-444-5566', lastMeter: 740, status: 'ปกติ' },
-      { id: 'M005', houseNo: '99/5', username: '99/5', passwordHash: defaultPassHash, fullName: 'นายธนากร รุ่งเรือง', phone: '085-777-8899', lastMeter: 2115, status: 'ปกติ' }
-    ],
-    bills: [
-      {
-        billId: 'BILL-256910-001',
-        billingMonth: '10/2569',
-        houseNo: '99/1',
-        memberName: 'นายประสิทธิ์ มั่งมี',
-        prevMeter: 1220,
-        currMeter: 1245,
-        units: 25,
-        waterCost: 200.0,
-        serviceFee: 25.0,
-        vat: 15.75,
-        totalAmount: 240.75,
-        status: 'ชำระแล้ว',
-        paymentMethod: 'โอนเงิน',
-        paidDate: '05/11/2569 09:30',
-        issuedBy: 'นายมานะ ขยันจด',
-        collectedBy: 'โอนเข้าบัญชีหมู่บ้าน',
-        verifiedBy: 'นางสาวกานดา รักษาทรัพย์',
-        slipRef: 'REF-KTB-8849201'
-      },
-      {
-        billId: 'BILL-256910-002',
-        billingMonth: '10/2569',
-        houseNo: '99/2',
-        memberName: 'นางสมหญิง จริงใจ',
-        prevMeter: 962,
-        currMeter: 980,
-        units: 18,
-        waterCost: 144.0,
-        serviceFee: 25.0,
-        vat: 11.83,
-        totalAmount: 180.83,
-        status: 'ชำระแล้ว',
-        paymentMethod: 'เงินสด',
-        paidDate: '06/11/2569 14:15',
-        issuedBy: 'นายมานะ ขยันจด',
-        collectedBy: 'นายมานะ ขยันจด',
-        verifiedBy: 'นางสาวกานดา รักษาทรัพย์',
-        slipRef: ''
-      },
-      {
-        billId: 'BILL-256911-001',
-        billingMonth: '11/2569',
-        houseNo: '99/3',
-        memberName: 'นายวิชัย ก้าวหน้า',
-        prevMeter: 1480,
-        currMeter: 1510,
-        units: 30,
-        waterCost: 240.0,
-        serviceFee: 25.0,
-        vat: 18.55,
-        totalAmount: 283.55,
-        status: 'รอตรวจสอบ',
-        paymentMethod: 'โอนเงิน',
-        paidDate: '28/11/2569 18:45',
-        issuedBy: 'นายสมปอง บริการไว',
-        collectedBy: 'โอนเข้าบัญชีหมู่บ้าน',
-        verifiedBy: '',
-        slipRef: 'REF-KTB-9920144'
-      },
-      {
-        billId: 'BILL-256911-002',
-        billingMonth: '11/2569',
-        houseNo: '99/4',
-        memberName: 'นางสาวนภา สดใส',
-        prevMeter: 725,
-        currMeter: 740,
-        units: 15,
-        waterCost: 120.0,
-        serviceFee: 25.0,
-        vat: 10.15,
-        totalAmount: 155.15,
-        status: 'ชำระแล้ว',
-        paymentMethod: 'เงินสด',
-        paidDate: '27/11/2569 10:20',
-        issuedBy: 'นายสมปอง บริการไว',
-        collectedBy: 'นายสมปอง บริการไว',
-        verifiedBy: '',
-        slipRef: ''
-      },
-      {
-        billId: 'BILL-256911-003',
-        billingMonth: '11/2569',
-        houseNo: '99/5',
-        memberName: 'นายธนากร รุ่งเรือง',
-        prevMeter: 2075,
-        currMeter: 2115,
-        units: 40,
-        waterCost: 320.0,
-        serviceFee: 25.0,
-        vat: 24.15,
-        totalAmount: 369.15,
-        status: 'รอชำระเงิน',
-        paymentMethod: '',
-        paidDate: '',
-        issuedBy: 'นายมานะ ขยันจด',
-        collectedBy: '',
-        verifiedBy: '',
-        slipRef: ''
-      }
-    ],
-    remittances: [
-      {
-        id: 'REM-001',
-        date: '07/11/2569 16:00',
-        collectorName: 'นายมานะ ขยันจด',
-        amount: 180.83,
-        note: 'นำส่งเงินสดค่าประปารอบ 10/2569 บ้าน 99/2',
-        status: 'รับยอดแล้ว',
-        receivedBy: 'นางสาวกานดา รักษาทรัพย์'
-      }
-    ],
-    otherTransactions: [
-      { id: 'TRX-001', date: '10/11/2569', type: 'รายจ่าย', category: 'ค่าไฟฟ้าปั๊มน้ำบาดาล', amount: 1250.0, note: 'บิลค่าไฟฟ้าการไฟฟ้าส่วนภูมิภาค', recordedBy: 'นางสาวกานดา รักษาทรัพย์' },
-      { id: 'TRX-002', date: '15/11/2569', type: 'รายจ่าย', category: 'ซื้อท่อ PVC และข้อต่อซ่อมท่อแตก', amount: 480.0, note: 'ซ่อมท่อเมนซอย 2', recordedBy: 'นางสาวกานดา รักษาทรัพย์' },
-      { id: 'TRX-003', date: '20/11/2569', type: 'รายรับ', category: 'ค่าธรรมเนียมขอติดตั้งมิเตอร์ใหม่', amount: 1500.0, note: 'บ้านเลขที่ 99/12', recordedBy: 'นางสาวกานดา รักษาทรัพย์' }
-    ],
-    reconciliations: [
-      {
-        id: 'REC-001',
-        date: '25/11/2569 17:00',
-        systemBalance: 346.73,
-        countedCash: 155.15,
-        bankBalance: 191.58,
-        diff: 0.0,
-        note: 'ตรวจนับเงินสดในลิ้นชักและยอดสมุดบัญชีธนาคารตรงกันครบถ้วน',
-        auditor: 'นางสาวกานดา รักษาทรัพย์'
-      }
-    ],
-    auditLogs: [
-      { id: 'LOG-001', timestamp: '29/11/2569 08:00:00', actor: 'ระบบความปลอดภัย', action: 'เริ่มต้นระบบเข้ารหัส', detail: 'เปิดใช้งาน AES-GCM-256 และ SHA-256 เรียบร้อย', status: 'สำเร็จ' }
-    ]
-  };
-
-  await saveEncryptedState();
+  waterQueueAudit({ action_name: action, detail, log_status: status });
+  return Promise.resolve();
 }
 
 /* Theme Helper */
@@ -359,6 +173,8 @@ function applyThemeColor(hexColor, save = true) {
   root.style.setProperty('--primary-light', `rgba(${r}, ${g}, ${b}, 0.1)`);
   root.style.setProperty('--primary-border', `rgba(${r}, ${g}, ${b}, 0.3)`);
   root.style.setProperty('--primary-text', hoverHex);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', hexColor);   // แถบสถานะ/แถบเบราว์เซอร์บนมือถือเปลี่ยนสีตามธีม
   if (save) localStorage.setItem(STORAGE_KEY_THEME, hexColor);
 }
 
@@ -374,16 +190,25 @@ function formatMoney(val) {
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
+  const text = String(message || '');
+  const dup = Array.from(container.children).some((n) => n.dataset.msg === text);
+  if (dup) return;
   const colors = { success: 'bg-emerald-600 text-white', error: 'bg-red-600 text-white', info: 'bg-slate-800 text-white' };
   const icons = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
   const toast = document.createElement('div');
+  toast.dataset.msg = text;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
   toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-xl text-xs font-medium flex items-center gap-2.5 pointer-events-auto transition-all duration-300`;
-  toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${message}</span>`;
+  const icon = document.createElement('i');
+  icon.className = `fa-solid ${icons[type]} text-sm`;
+  const span = document.createElement('span');
+  span.textContent = text;
+  toast.append(icon, span);
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
     setTimeout(() => toast.remove(), 300);
-  }, 3200);
+  }, type === 'error' ? 5000 : 3200);
 }
 
 function openModal(htmlContent, maxWidthClass = 'max-w-2xl') {
@@ -399,41 +224,4 @@ function closeModal() {
   const modal = document.getElementById('global-modal');
   modal.classList.add('hidden');
   modal.classList.remove('flex');
-}
-
-
-async function syncFromCloudIfAvailable() {
-  if (typeof apiCall !== 'function') return false;
-  try {
-    const res = await apiCall('getAllData', {}, { showLoader: false, silent: true });
-    if (res && res.status === 'success' && Array.isArray(res.bills) && res.bills.length > 0) {
-      if (res.village && res.village.village_name) {
-        appState.village.name = res.village.village_name;
-        appState.village.address = res.village.address || appState.village.address;
-        appState.village.phone = res.village.phone || appState.village.phone;
-        appState.village.billFooter = res.village.bill_header || appState.village.billFooter;
-      }
-      if (res.bank && res.bank.bank_name) {
-        appState.bank.bankName = res.bank.bank_name;
-        appState.bank.accountName = res.bank.account_name || appState.bank.accountName;
-        appState.bank.accountNo = res.bank.account_no || appState.bank.accountNo;
-      }
-      if (res.rates && res.rates.price_per_unit !== undefined) {
-        appState.rates.pricePerUnit = Number(res.rates.price_per_unit);
-        appState.rates.serviceFee = Number(res.rates.service_fee || 0);
-        appState.rates.meterFee = Number(res.rates.meter_fee || 0);
-        appState.rates.vatPercent = Number(res.rates.vat_percent || 7);
-      }
-      await saveEncryptedState();
-      return true;
-    }
-  } catch (e) {}
-  return false;
-}
-
-async function syncBillApprovalToCloud(billId, status, paymentMethod) {
-  if (typeof apiCall !== 'function') return;
-  try {
-    await apiCall('approveBill', { bill_id: billId, status, payment_method: paymentMethod }, { showLoader: false, silent: true });
-  } catch (e) {}
 }
