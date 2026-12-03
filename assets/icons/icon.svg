@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+ <linearGradient id="tiledany" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#4f8df7"/><stop offset=".55" stop-color="#1d4ed8"/><stop offset="1" stop-color="#172f7a"/>
+ </linearGradient>
+ <radialGradient id="tileGlowdany" cx=".3" cy=".12" r=".8">
+  <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="tileLightdany" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeafe"/>
+ </linearGradient>
+ <radialGradient id="dropWdany" cx=".36" cy=".42" r=".75">
+  <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#e0f2fe"/><stop offset=".75" stop-color="#7dd3fc"/><stop offset="1" stop-color="#0284c7"/>
+ </radialGradient>
+ <radialGradient id="dropBdany" cx=".36" cy=".4" r=".8">
+  <stop offset="0" stop-color="#7cc4ff"/><stop offset=".45" stop-color="#2f7cf6"/><stop offset=".85" stop-color="#1d4ed8"/><stop offset="1" stop-color="#1a3a9c"/>
+ </radialGradient>
+ <linearGradient id="chromedany" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#e2e8f0"/><stop offset=".55" stop-color="#94a3b8"/><stop offset=".8" stop-color="#e2e8f0"/><stop offset="1" stop-color="#64748b"/>
+ </linearGradient>
+ <linearGradient id="chromeVdany" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#94a3b8"/><stop offset=".3" stop-color="#ffffff"/><stop offset=".6" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/>
+ </linearGradient>
+ <filter id="blurdany" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+ <filter id="blurSdany" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+ <filter id="shadowdany" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="26" stdDeviation="26" flood-color="#0b1a4a" flood-opacity=".45"/></filter>
+</defs>
+ <rect x="20" y="20" width="984" height="984" rx="230" fill="url(#tiledany)"/>
+ <rect x="20" y="20" width="984" height="984" rx="230" fill="url(#tileGlowdany)"/>
+ <g transform="translate(51.19999999999999 51.19999999999999) scale(0.9)">
+<g filter="url(#shadowdany)"><path d="M512,170 C440,290 280,440 280,612 A232,232 0 0 0 744,612 C744,440 584,290 512,170 Z" fill="url(#dropWdany)"/></g>
+
+<g>
+ <defs><linearGradient id="housedany" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>
+ <path d="M512,470 L372,590 H412 V720 H612 V590 H652 Z" fill="url(#housedany)"/>
+ <rect x="482" y="640" width="60" height="80" rx="8" fill="#e0f2fe"/>
+ <clipPath id="dcdany"><path d="M512,170 C440,290 280,440 280,612 A232,232 0 0 0 744,612 C744,440 584,290 512,170 Z"/></clipPath>
+ <path clip-path="url(#dcdany)" d="M260,760 Q360,730 420,760 T540,760 T660,760 T780,750 V900 H260 Z" fill="#38bdf8" opacity=".75"/>
+</g>
+<path d="M512,214 C470,282 352,410 330,540 C372,430 462,320 512,214 Z" fill="#fff" opacity=".9" filter="url(#blurSdany)"/>
+<ellipse cx="418" cy="560" rx="46" ry="84" transform="rotate(24 418 560)" fill="#fff" opacity=".85" filter="url(#blurSdany)"/>
+<path d="M352,690 Q420,800 560,815" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="16" stroke-linecap="round" filter="url(#blurSdany)"/></g>
+</svg>
